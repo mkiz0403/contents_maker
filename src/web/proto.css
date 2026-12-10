@@ -616,3 +616,7 @@ dialog.dlg-m{width:min(880px,calc(100vw - 32px))}
   .app[data-view=home] .top #btnTour{order:-1;margin-left:auto}
   .app[data-view=home] .top .top-cl{flex-basis:100%}
 }
+
+.design-body{display:grid;grid-template-columns:220px minmax(0,1fr);gap:24px}
+.design-body aside{position:sticky;top:0;align-self:start}
+@media(max-width:700px){.design-body{grid-template-columns:1fr}.design-body aside{position:static}}

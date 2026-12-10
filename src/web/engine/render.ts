@@ -54,7 +54,7 @@ function fontVars(ts: TextSizes, frame: Frame): string {
 export function canvasVars(theme: Theme, ts: TextSizes, frame: Frame, size: SizeKey): string {
   const t = TOKENS[frame][size], s = ts.sizes[size];
   return `width:${t.w}px;height:${t.h}px;--x:${t.x}px;--hdr:${t.header}px;--col-gap:${C_TOKENS.colGap}px;--name-c:${esc(theme.nameColor)};--desc-c:${esc(theme.descColor)};--price-c:${esc(theme.price)};--band-text:${esc(theme.bandText)};`
-    + `--note-w:${t.noteW}px;--bottom:${t.bottom}px;--fs-name:${s.name}px;--fs-desc:${s.desc}px;--fs-price:${s.price}px;--fs-badge:${s.badge}px;--fs-category:${s.category}px;--fs-footnote:${s.footnote}px`
+    + `--note-w:${t.noteW}px;--bottom:${theme.contentBottom?.[size] ?? t.bottom}px;--fs-name:${s.name}px;--fs-desc:${s.desc}px;--fs-price:${s.price}px;--fs-badge:${s.badge}px;--fs-category:${s.category}px;--fs-footnote:${s.footnote}px`
     + fontVars(ts, frame);
 }
 function bgHtml(theme: Theme, size: SizeKey): string {

@@ -1,3 +1,4 @@
+import { TOKENS } from '../../shared/tokens.ts';
 // 3단계 「만들기」: 페이지 목록 · 미리보기 · 내용/테마 칸. 화면 시안의 #step3와 같은 DOM·클래스·id를 쓴다.
 import { Fragment, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { defaultTheme } from '../../shared/defaults.ts';
@@ -113,7 +114,7 @@ function Strip() {
       {pages.map((p, i) => {
         const forced = forcedStart(p);
         return (
-          <li key={i}><button type="button" className={'pg' + (i === S.page ? ' cur' : '')} data-page={i} aria-current={i === S.page ? 'page' : undefined} aria-label={`${i + 1}페이지, ${rowsLabel(p.rows)}${p.warns.length ? `, 경고 ${p.warns.length}건` : ''}`} onClick={() => goPage(i)}>
+          <li key={i}><button type="button" className={'pg' + (i === S.page ? ' cur' : '')} data-page={i} aria-current={i === S.page ? 'page' : undefined} aria-label={`${i + 1}페이지, ${rowsLabel(p.rows)}${p.warns.length ? `, 경고 ${p.warns.length}건` : ''}`} onClick={() => goPage(i, true)}>
             <span className="pg-n num">{pad(i + 1)}</span>
             <Thumb size={S.size} page={p} tw={64} />
             <span className="pg-meta"><span className="num" title={`구글 시트 ${rowsLabel(p.rows, true)}`}>{rowsLabel(p.rows, true)}</span>{p.notes && <span>주석 포함</span>}{forced && <span className="tag">직접 넘김</span>}<ScaleTags p={p} />
@@ -334,10 +335,10 @@ function ContentPane() {
 
 // ===== 테마 칸 =====
 /** 숫자 칸: 치는 동안은 그대로 두고, 칸을 벗어나거나 Enter를 누르면 적용한다 */
-function NumField({ value, onCommit, label }: { value: number; onCommit: (v: string) => void; label: string }) {
+function NumField({ value, onCommit, label, min = TEXT_MIN, max = TEXT_MAX }: { value: number; onCommit: (v: string) => void; label: string; min?: number; max?: number }) {
   const [draft, setDraft] = useState<string | null>(null);
   const commit = () => { if (draft != null && draft !== String(value)) onCommit(draft); setDraft(null); };
-  return <input className="mono num ts-in" type="number" inputMode="numeric" min={TEXT_MIN} max={TEXT_MAX} step={1} value={draft ?? String(value)} aria-label={label}
+  return <input className="mono num ts-in" type="number" inputMode="numeric" min={min} max={max} step={1} value={draft ?? String(value)} aria-label={label}
     onChange={(e) => setDraft(e.target.value)} onBlur={commit} onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }} />;
 }
 /** 띠 색: 색 고르기 + 값(단색이나 linear-gradient). 브라우저나 서버가 못 읽는 값은 적용하지 않고 알린다 */
@@ -363,11 +364,14 @@ function BandField() {
 }
 const hex = (v: string, fallback = '#000000') => (/^#[0-9a-f]{6}$/i.test(v) ? v : fallback);
 
-function ThemePane() {
+export function ThemePane() {
   const T = S.theme, sz = S.size, tpl = S.tpl, ts = S.textSizes;
   const top = T.contentTop[sz];
+  const spacing = T.cardSpacing?.[sz] ?? TOKENS[tpl][sz];
+  const bottom = T.contentBottom?.[sz] ?? TOKENS[tpl][sz].bottom;
   const bgSrc = T.bg.src;
-  const defBg = defaultTheme(tpl).bg.src;
+  const defaults = defaultTheme(tpl);
+  const defBg = defaults.bg.src;
   const pick = (k: string) => document.querySelector<HTMLInputElement>(`#paneTheme input[data-th=${k}]`)?.click();
   const set = (fn: (t: Theme) => void) => editTheme(fn);
   const pageScale = S.layouts[sz][S.page]?.scale ?? 1;
@@ -392,7 +396,7 @@ function ThemePane() {
   const allFill = pagesNow.length > 0 && pagesNow.every((p) => p.fillOn);
   return (
     <>
-      <p className="pane-hint">템플릿 「{curTemplate()?.name || '없음'}」 · 틀 {tpl.toUpperCase()} · {SIZES[sz].label}. 자주 바꾸는 것만 위에 두었습니다. 고친 것은 왼쪽 「선택한 템플릿」에서 템플릿으로 저장합니다.</p>
+      {S.dlg !== 'tplDesign' && <p className="pane-hint">템플릿 「{curTemplate()?.name || '없음'}」 · 틀 {tpl.toUpperCase()} · {SIZES[sz].label}. 자주 바꾸는 것만 위에 두었습니다. 고친 것은 왼쪽 「선택한 템플릿」에서 템플릿으로 저장합니다.</p>}
       {tpl !== 'b' && <BandField key={S.projectId ?? 0} />}
       <div className="tf"><span className="tf-l" id="lbPrice">가격 숫자</span><span className="tf-c"><input type="color" aria-labelledby="lbPrice" data-th="price" value={hex(T.price)} onChange={(e) => set((t) => { t.price = e.target.value; })} /><span className="mono">{T.price}</span></span></div>
       <div className="tf"><span className="tf-l">배경</span><span className="tf-c">
@@ -401,12 +405,61 @@ function ThemePane() {
         <input type="file" accept="image/png,image/jpeg,image/webp" data-th="bgFile" hidden onChange={(e) => { void uploadImage(e.target.files?.[0], 'background'); e.target.value = ''; }} />
         {bgSrc !== defBg && <button type="button" className="btn sm ghost" data-th="bgReset" onClick={() => set((t) => { t.bg.src = defBg; })}>기본으로</button>}
       </span></div>
+      {(['top', 'bottom'] as const).map((side) => {
+        const upper = side === 'top';
+        const label = upper ? '상단 패딩' : '하단 패딩';
+        const id = upper ? 'thTop' : 'thBottom';
+        const value = upper ? top : bottom;
+        const defaultPx = upper ? defaults.contentTop[sz] : (defaults.contentBottom?.[sz] ?? TOKENS[tpl][sz].bottom);
+        const max = Math.round(SIZES[sz].h * 0.3);
+        const apply = (raw: string) => {
+          if (!raw.trim() || !Number.isFinite(Number(raw))) return;
+          const px = Math.max(0, Math.min(max, Math.round(Number(raw))));
+          set((t) => {
+            if (upper) t.contentTop[sz] = px;
+            else {
+              t.contentBottom ??= { ig: TOKENS[tpl].ig.bottom, line: TOKENS[tpl].line.bottom };
+              t.contentBottom[sz] = px;
+            }
+          });
+        };
+        return <div className="tf col" key={side}>
+          <label className="tf-l" htmlFor={id}>{label} · {SIZES[sz].label}</label>
+          <span className="tf-c">
+            <input type="range" id={id} min={0} max={max} data-th={side} value={value} onChange={(e) => apply(e.target.value)} />
+            <NumField key={sz} value={value} min={0} max={max} label={label + ' (px)'} onCommit={apply} /><span className="mono">px</span>
+            <button type="button" className="btn sm ghost" aria-label={label + ' 기본값으로'} onClick={() => apply(String(defaultPx))}>기본값으로</button>
+          </span>
+        </div>;
+      })}
+      {bgSrc && <div className="tf col"><label className="tf-l" htmlFor="thBgY">배경 세로 위치 · {SIZES[sz].label}</label><span className="tf-c"><input type="range" id="thBgY" min={-420} max={0} data-th="bgY" value={T.bg[sz].y} onChange={(e) => set((t) => { t.bg[sz].y = Number(e.target.value); })} /><output className="num" htmlFor="thBgY">{T.bg[sz].y}px</output></span></div>}
+      {tpl !== 'c' && <fieldset className="tf"><legend className="tf-l">카드 사이 간격 · {SIZES[sz].label}</legend><span className="tf-c">
+        {(['gap', 'gapMax'] as const).map((key) => {
+          const label = key === 'gap' ? '기본값' : '최댓값';
+          const apply = (raw: string) => {
+            if (!raw.trim() || !Number.isFinite(Number(raw))) return;
+            const px = Math.max(0, Math.min(SIZES[sz].h, Math.round(Number(raw))));
+            const gap = key === 'gap' ? px : spacing.gap;
+            const gapMax = Math.max(gap, key === 'gapMax' ? px : spacing.gapMax);
+            set((t) => { t.cardSpacing = { ...t.cardSpacing, [sz]: { gap, gapMax } }; });
+          };
+          return <label className="mini" key={key}>{label}
+            <NumField key={sz} value={spacing[key]} min={key === 'gap' ? 0 : spacing.gap} max={SIZES[sz].h}
+              label={`카드 사이 간격 ${label} (px)`} onCommit={apply} /> px
+          </label>;
+        })}
+        <button type="button" className="btn sm ghost" onClick={() => set((t) => {
+          if (!t.cardSpacing) return;
+          delete t.cardSpacing[sz];
+          if (!Object.keys(t.cardSpacing).length) delete t.cardSpacing;
+        })}>기본값으로</button>
+      </span></fieldset>}
       <fieldset className="tf"><legend className="tf-l">주석</legend><span className="tf-c seg-in">
         {([['first', '첫 페이지만'], ['all', '모든 페이지'], ['none', '넣지 않음']] as [Theme['notes'], string][]).map(([k, l]) => (
           <label key={k}><input type="radio" name="notes" value={k} data-th="notes" checked={T.notes === k} onChange={() => setNotesMode(k)} />{l}</label>
         ))}
         {/* 페이지마다 켜고 끄기: 지금 크기·틀에만 적용. 위 라디오(테마)를 다시 고르면 지워진다 */}
-        <span className="pg-chips" role="group" aria-label={`페이지마다 주석 · ${SIZES[sz].label}`}>
+        {S.dlg !== 'tplDesign' && <span className="pg-chips" role="group" aria-label={`페이지마다 주석 · ${SIZES[sz].label}`}>
           {pagesNow.map((p, i) => (
             <button key={i} type="button" className="btn sm ghost fill-btn pg-chip" data-notes-page={i} aria-pressed={!!p.notes} disabled={!hasFoot}
               aria-label={`${i + 1}페이지 주석`} title={hasFoot ? `${i + 1}페이지에 주석을 ${p.notes ? '뺍니다' : '넣습니다'}` : '시트에 주석이 없습니다'}
@@ -414,9 +467,9 @@ function ThemePane() {
           ))}
           <span className="muted fine">{!hasFoot ? '시트에 주석이 없습니다' : notesCustom ? `${SIZES[sz].label} · 페이지마다 고름` : `${SIZES[sz].label} · 페이지를 눌러 켜고 끕니다`}</span>
           {hasFoot && notesCustom && <button type="button" className="btn sm ghost" data-th="notesReset" onClick={resetNotes}>테마대로</button>}
-        </span>
+        </span>}
       </span></fieldset>
-      <div className="tf"><span className="tf-l" id="lbFill">꽉 채우기</span><span className="tf-c">
+      {S.dlg !== 'tplDesign' && <div className="tf"><span className="tf-l" id="lbFill">꽉 채우기</span><span className="tf-c">
         <span className="pg-chips" role="group" aria-labelledby="lbFill">
           {pagesNow.map((p, i) => (
             <button key={i} type="button" className="btn sm ghost fill-btn pg-chip" data-fill-page={i} aria-pressed={!!p.fillOn} disabled={isC}
@@ -426,7 +479,7 @@ function ThemePane() {
           {!isC && pagesNow.length > 1 && <button type="button" className="btn sm ghost" data-th="fillAll" onClick={() => setFillAll(!allFill)}>{allFill ? '모두 끄기' : '모두 켜기'}</button>}
           <span className="muted fine">{isC ? C_NOTE : `${SIZES[sz].label} · 미리보기 아래 「꽉 채우기」와 같습니다`}</span>
         </span>
-      </span></div>
+      </span></div>}
 
       {/* 추가: 글자 크기 (지금 크기 IG/LINE에만 적용) · 글꼴 (IG·LINE 공통) */}
       <p className="pane-hint" id="tsHint"><b>글자 크기 · 글꼴</b> · {SIZES[sz].label} · {TEXT_MIN}–{TEXT_MAX}px. 숫자를 넣거나 글꼴을 고르면 미리보기와 페이지 나눔이 바로 바뀝니다. 글꼴은 IG · LINE이 같습니다.</p>
@@ -450,7 +503,7 @@ function ThemePane() {
         <button type="button" className="btn sm ghost" onClick={resetTextSizes}>기본값으로</button>
       </span></div>
 
-      <details className="more"><summary><Ic name="right" />더 보기 <span className="muted">뱃지 색 · 글자 색 · 위치 · 타이틀 이미지</span></summary>
+      <details className="more"><summary><Ic name="right" />더 보기 <span className="muted">뱃지 색 · 글자 색 · 타이틀 이미지</span></summary>
         {badgeKinds.map((k) => (
           <div className="tf" key={k}><span className="tf-l"><span className="pc-badge mini-badge" style={{ background: T.badges[k].bg, color: T.badges[k].fg }}>{T.badges[k].label}</span></span><span className="tf-c">
             <label className="mini">바탕 <input type="color" data-th="badgeBg" data-k={k} value={hex(T.badges[k].bg)} onChange={(e) => set((t) => { t.badges[k].bg = e.target.value; })} /></label>
@@ -459,8 +512,6 @@ function ThemePane() {
         ))}
         <div className="tf"><span className="tf-l" id="lbName">시술명 글자</span><span className="tf-c"><input type="color" data-th="nameColor" value={hex(T.nameColor)} aria-labelledby="lbName" onChange={(e) => set((t) => { t.nameColor = e.target.value; })} /></span></div>
         <div className="tf"><span className="tf-l" id="lbDesc">시술 내용 글자</span><span className="tf-c"><input type="color" data-th="descColor" value={hex(T.descColor)} aria-labelledby="lbDesc" onChange={(e) => set((t) => { t.descColor = e.target.value; })} /></span></div>
-        <div className="tf col"><label className="tf-l" htmlFor="thTop">콘텐츠 시작 위치 · {SIZES[sz].label}</label><span className="tf-c"><input type="range" id="thTop" min={0} max={Math.round(SIZES[sz].h * 0.3)} data-th="top" value={top} onChange={(e) => set((t) => { t.contentTop[sz] = Number(e.target.value); })} /><output className="num" htmlFor="thTop">{top}px</output></span></div>
-        {bgSrc && <div className="tf col"><label className="tf-l" htmlFor="thBgY">배경 세로 위치 · {SIZES[sz].label}</label><span className="tf-c"><input type="range" id="thBgY" min={-420} max={0} data-th="bgY" value={T.bg[sz].y} onChange={(e) => set((t) => { t.bg[sz].y = Number(e.target.value); })} /><output className="num" htmlFor="thBgY">{T.bg[sz].y}px</output></span></div>}
         <div className="tf"><span className="tf-l">타이틀 이미지</span><span className="tf-c">
           <button type="button" className="btn sm" data-pick="titleFile" onClick={() => pick('titleFile')}>{T.title.src ? '바꾸기' : '올리기'}</button>
           <input type="file" accept="image/png,image/jpeg,image/webp" data-th="titleFile" hidden onChange={(e) => { void uploadImage(e.target.files?.[0], 'title'); e.target.value = ''; }} />

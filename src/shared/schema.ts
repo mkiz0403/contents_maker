@@ -17,6 +17,10 @@ export const CSS_VALUE = /^[^;{}<>\\"']{0,300}$/;
 export const cssValueOk = (v: string) => CSS_VALUE.test(v) && !/url\s*\(/i.test(v);
 const cssStrict = z.string().refine(cssValueOk, 'CSS 값에 쓸 수 없는 글자가 있습니다');
 const srcStrict = z.string().regex(/^\/(uploads|defaults)\/[A-Za-z0-9._-]+$/, '앱에 올린 이미지 주소만 쓸 수 있습니다').nullable();
+const spacing = (height: number) => {
+  const pixels = z.number().int().min(0).max(height);
+  return z.object({ gap: pixels, gapMax: pixels }).refine((v) => v.gapMax >= v.gap, '최대 간격은 기본 간격 이상이어야 합니다');
+};
 const makeTheme = (css: z.ZodType<string>, src: z.ZodType<string | null>) => {
 const badge = z.object({ label: z.string(), bg: css, fg: css });
 const titlePos = z.object({ show: z.boolean(), x: z.number(), y: z.number(), w: z.number().nullable() });
@@ -26,6 +30,8 @@ return z.object({
   badges: z.object({ event: badge, limited: badge, trial: badge }),
   bg: z.object({ src, fill: css, ig: z.object({ y: z.number() }), line: z.object({ y: z.number() }) }),
   title: z.object({ src, ig: titlePos, line: titlePos }),
+  cardSpacing: z.object({ ig: spacing(1350).optional(), line: spacing(937).optional() }).optional(),
+  contentBottom: z.object({ ig: z.number().min(0).max(405), line: z.number().min(0).max(281) }).optional(),
   contentTop: z.object({ ig: z.number(), line: z.number() }),
   notes: z.enum(['first', 'all', 'none']),
 });

@@ -905,7 +905,7 @@ test('템플릿 탭: 종류별로 보이고(운영시간은 추후), 복사한 �
   await expect(page.locator('#board section.kind')).toHaveCount(2);
   const menu = page.locator('#board section.kind[data-kind="menu"]');
   const hours = page.locator('#board section.kind[data-kind="hours"]');
-  await expect(menu.locator('.kind-h')).toContainText('메뉴판');
+  await expect(menu.locator('.kind-h')).toContainText('템플릿');
   await expect(hours.locator('.kind-h')).toContainText('운영시간');
   await expect(hours.locator('.kind-h')).toContainText('추후');
   await expect(hours).toContainText('아직 이 종류의 디자인 틀이 없습니다');

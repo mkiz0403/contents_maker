@@ -49,6 +49,8 @@ export interface Theme {
   bg: { src: string | null; fill: string; ig: { y: number }; line: { y: number } };
   // 타이틀·도장 이미지: 카드 위에 겹친다. w가 null이면 캔버스 전체 폭
   title: { src: string | null } & Record<SizeKey, { show: boolean; x: number; y: number; w: number | null }>;
+  cardSpacing?: Partial<Record<SizeKey, { gap: number; gapMax: number }>>;
+  contentBottom?: Record<SizeKey, number>;
   contentTop: Record<SizeKey, number>;
   notes: 'first' | 'all' | 'none';
 }

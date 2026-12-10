@@ -87,7 +87,7 @@ function fitItem(el: HTMLElement, c: FitCtx): Fit {
 export interface LayoutOpts { extraPull?: string; minScale?: number }
 
 export function layoutSheet(sheet: PriceSheet, theme: Theme, ts: TextSizes, frame: Frame, size: SizeKey, layout: Layout = {}, opts: LayoutOpts = {}): LaidPage[] {
-  const t = TOKENS[frame][size];
+  const t = { ...TOKENS[frame][size], ...(frame !== 'c' && theme.cardSpacing?.[size]) };
   const root = ensureMeasureRoot();
   const fullW = t.w - t.x * 2;
   const colW = frame === 'c' ? (fullW - C_TOKENS.colGap) / 2 : fullW;
@@ -115,7 +115,7 @@ export function layoutSheet(sheet: PriceSheet, theme: Theme, ts: TextSizes, fram
   const noteH = hasNotes ? Math.ceil(root.querySelector<HTMLElement>('[data-notes]')!.offsetHeight) + 14 : 0;
   // 2) 나누기
   const top = theme.contentTop[size];
-  const baseH = t.h - top - t.bottom;
+  const baseH = t.h - top - (theme.contentBottom?.[size] ?? t.bottom);
   const blocks: Block[] = cats.map((c) => {
     const items = c.items.map((it) => ({ id: it.id, h: hs.get(it.id)! }));
     return { id: c.id, title: c.title, breakBefore: !!c.pageBreakBefore, pull: pulls.has(c.id), full: frame === 'c' && c.span === 'full', header: t.header, items, h: t.header + items.reduce((a, b) => a + b.h, 0) };

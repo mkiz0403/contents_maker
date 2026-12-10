@@ -18,7 +18,7 @@ export const THEME_VELYB_AUTUMN = (): Theme => ({
   band: '#B4552D', bandText: '#FFFFFF', nameColor: '#3B2A27', descColor: '#6F6966', price: '#E0531F',
   showBadge: true, badges: structuredClone(BADGES),
   bg: { src: null, fill: 'linear-gradient(180deg,#FFEBDF 0%,#FAD3BD 55%,#F4BB9B 100%)', ig: { y: 0 }, line: { y: 0 } },
-  title: title(), contentTop: { ig: 96, line: 32 }, notes: 'first',
+  title: title(), contentTop: { ig: 148, line: 148 }, contentBottom: { ig: 48, line: 48 }, notes: 'first',
 });
 export const THEME_THECELL = (): Theme => ({
   band: 'linear-gradient(90deg, #E9CD98 0%, #FFFBF4 25.48%, #D5BD8E 100%)', bandText: '#3A2A1C', nameColor: '#2B2622', descColor: '#2B2622', price: '#0E7A3E',

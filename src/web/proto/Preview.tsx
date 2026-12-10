@@ -59,7 +59,7 @@ function load(key: string, fn: () => Promise<Preview>): Promise<Preview> {
 }
 // 템플릿 미리보기는 견본 시트로 그린다(틀 C는 더셀 견본)
 const samples = new Map<string, Promise<PriceSheet>>();
-function sampleSheet(frame: Frame): Promise<PriceSheet> {
+export function sampleSheet(frame: Frame): Promise<PriceSheet> {
   const url = frame === 'c' ? '/sample/thecell.tsv' : '/sample/velyb.tsv';
   let p = samples.get(url);
   if (!p) {

@@ -17,7 +17,7 @@ export type View = 'home' | 'edit';
 export type HomeTab = 'works' | 'templates';
 /** 작업 목록의 지점 거르기: 모든 지점 / 지점 없음 / 지점 번호 */
 export type BranchFilter = 'all' | 'none' | number;
-export type Dlg = null | 'new' | 'tpl' | 'clinic' | 'clinicEdit' | 'branch' | 'tplRename' | 'export' | 'confirm';
+export type Dlg = null | 'new' | 'tpl' | 'clinic' | 'clinicEdit' | 'branch' | 'tplRename' | 'tplDesign' | 'export' | 'confirm';
 /** 지우기처럼 되돌릴 수 없는 일을 묻는 확인 대화상자의 내용 */
 export interface Confirm { title: string; body: string; note?: string; verb: string; run: () => void | Promise<unknown> }
 export type Layouts = Record<SizeKey, LaidPage[]>;
@@ -345,6 +345,29 @@ export async function duplicateTemplate(id: number) {
 export async function removeTemplate(id: number) {
   try { await api.deleteTemplate(id); await refreshLists(); toast('템플릿을 지웠습니다'); } catch (e) { toast(errMsg(e)); }
 }
+export async function openTemplateDesign(t: Template, sample: Promise<PriceSheet>) {
+  resetWork();
+  Object.assign(S, { dlg: 'tplDesign', templateId: t.id, tpl: t.frame, tab: 'theme',
+    theme: structuredClone(t.theme), textSizes: structuredClone(t.textSizes) });
+  const draft = S.theme;
+  emit();
+  try {
+    const sheet = await sample;
+    await ensureFonts(sheet, draft, S.textSizes, t.frame);
+    if (S.theme === draft) { S.sheet = sheet; relayout(); }
+  } catch (e) { if (S.theme === draft) toast(errMsg(e)); }
+}
+export async function saveDesign() {
+  const id = S.templateId;
+  if (S.dlg !== 'tplDesign' || id == null) return;
+  try {
+    const draft = S.theme;
+    const t = await api.saveTemplateDesign(id, draft, S.textSizes);
+    if (t.builtin || S.clinicId === t.clinicId) putTemplate(t);
+    if (S.dlg === 'tplDesign' && S.theme === draft) closeDlg();
+    toast(`템플릿 「${t.name}」의 디자인을 저장했습니다`);
+  } catch (e) { toast(errMsg(e)); }
+}
 export function openRenameTpl(t: Template) { S.renameTpl = t; S.dlg = 'tplRename'; emit(); }
 /** 지우기 확인을 띄운다(window.confirm 대신 시안의 작은 대화상자). 「지우기」를 누르면 run을 실행한다 */
 export function askConfirm(c: Confirm) { S.confirm = c; S.dlg = 'confirm'; emit(); }
@@ -380,7 +403,7 @@ export async function saveTemplate(name: string, description: string, overwriteI
   } catch (e) { toast(errMsg(e)); return false; }
 }
 export function openDlg(d: Dlg) { if (d === 'new') void refreshLists(); S.dlg = d; emit(); }
-export function closeDlg() { if (S.exporting) return; S.dlg = null; S.full = null; S.confirm = null; emit(); }
+export function closeDlg() { if (S.exporting) return; if (S.dlg === 'tplDesign') resetWork(); S.dlg = null; S.full = null; S.confirm = null; emit(); }
 
 let bootP: Promise<void> | null = null;
 /** 처음 한 번: 클리닉 목록을 읽고 작업 목록 화면에서 시작한다(마지막에 보던 클리닉·지점으로). 사용자 결정 2026-12-10. */
@@ -533,8 +556,8 @@ export function scheduleRelayout() {
 }
 const lay = (size: SizeKey, opts?: Parameters<typeof layoutSheet>[6]) => layoutSheet(S.sheet!, S.theme, S.textSizes, S.tpl, size, S.layout, opts);
 export function relayout() {
-  if (!S.sheet || !S.an) return;
-  S.review = verify(S.sheet, S.an, S.sheet.branch);
+  if (!S.sheet || (!S.an && S.dlg !== 'tplDesign')) return;
+  if (S.an) S.review = verify(S.sheet, S.an, S.sheet.branch);
   const sizes = sizesFor(S.tpl);
   if (!sizes.includes(S.size)) S.size = 'ig';
   S.layouts = { ig: lay('ig'), line: sizes.includes('line') ? lay('line') : [] };
@@ -592,9 +615,13 @@ export function renderContent() {
   }
   S.cv = { pages, tpl, size, manual, pageOf, blockPage, ctl, forced, move };
 }
-export function goPage(i: number) {
+export function goPage(i: number, revealContent = false) {
   const n = S.layouts[S.size].length;
   S.page = Math.max(0, Math.min(i, n - 1));
+  if (revealContent) {
+    setTab('content');
+    after(() => $(`#paneContent [data-drop-page="${S.page}"]`)?.scrollIntoView({ block: 'start' }));
+  }
   emit();
 }
 export function selectItem(id: string, fromPreview: boolean) {
@@ -901,7 +928,9 @@ export function editTheme(fn: (t: Theme) => void) { fn(S.theme); markDirty('them
 export async function uploadImage(file: File | undefined, kind: 'background' | 'title') {
   if (!file || S.clinicId == null) return;
   try {
+    const draft = S.theme;
     const url = await api.upload(file, kind, S.clinicId);
+    if (S.theme !== draft) return;
     editTheme((t) => { if (kind === 'background') t.bg.src = url; else { t.title.src = url; t.title[S.size].show = true; } });
     toast(kind === 'background' ? '배경을 바꿨습니다' : '타이틀 이미지를 넣었습니다');
   } catch (e) { toast(errMsg(e)); }

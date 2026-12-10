@@ -4,8 +4,8 @@ import { FRAME_INFO, TEMPLATE_KINDS, templateDesc } from '../../shared/kinds.ts'
 import type { ProjectSummary, Template } from '../../shared/types.ts';
 import { fmtSaved } from './Dialogs.tsx';
 import { Ic } from './Icons.tsx';
-import { ProjectPreview, TemplatePreview } from './Preview.tsx';
-import { S, after, askConfirm, branchOf, clinicOf, copyWork, deleteWork, duplicateTemplate, filteredProjects, openDlg, openProject, openRenameTpl, removeTemplate, setHomeTab } from './store.ts';
+import { ProjectPreview, sampleSheet, TemplatePreview } from './Preview.tsx';
+import { S, after, askConfirm, branchOf, clinicOf, copyWork, deleteWork, duplicateTemplate, filteredProjects, openDlg, openProject, openRenameTpl, openTemplateDesign, removeTemplate, setHomeTab } from './store.ts';
 
 export const frameWord = (f: Template['frame']) => `틀 ${f.toUpperCase()} · ${FRAME_INFO[f].title}`;
 
@@ -87,7 +87,7 @@ function Templates() {
         const list = S.templates.filter((t) => t.kind === k.key);
         return (
           <section className="kind" key={k.key} data-kind={k.key} aria-labelledby={`kind-${k.key}`}>
-            <h2 className="kind-h" id={`kind-${k.key}`}>{k.label} <span className="num muted">{k.ready ? `${list.length}개` : '추후'}</span><span className="kind-n">{k.note}</span></h2>
+            <h2 className="kind-h" id={`kind-${k.key}`}>{k.key === 'menu' ? '템플릿' : k.label} <span className="num muted">{k.ready ? `${list.length}개` : '추후'}</span><span className="kind-n">{k.note}</span></h2>
             {list.length
               ? <ol className="cards">{list.map((t) => <TemplateCard key={t.id} t={t} />)}</ol>
               : !k.ready
@@ -111,6 +111,7 @@ function TemplateCard({ t }: { t: Template }) {
           <p className="wcard-d">{t.builtin ? <span className="tag">기본 · 모든 클리닉</span> : <><span className="muted">수정</span> <time className="num" dateTime={t.updatedAt}>{fmtSaved(t.updatedAt)}</time></>}</p>
           <div className="wcard-a">
             <button type="button" className="btn sm ghost" title={t.builtin ? '복사본은 이 클리닉의 템플릿이 되어 이름을 바꾸거나 지울 수 있습니다' : undefined} onClick={() => void duplicateTemplate(t.id)}>복사</button>
+            <button type="button" className="btn sm" onClick={() => void openTemplateDesign(t, sampleSheet(t.frame))}>디자인 수정</button>
             {!t.builtin && <>
               <button type="button" className="btn sm ghost" onClick={() => openRenameTpl(t)}>이름·설명 바꾸기</button>
               <button type="button" className="btn sm ghost" onClick={() => askConfirm({ title: '템플릿 지우기', body: `템플릿 「${t.name}」을 지울까요?`, note: '이 템플릿으로 만든 작업은 그대로 남습니다. 되돌릴 수 없습니다.', verb: '지우기', run: () => removeTemplate(t.id) })}>지우기</button>

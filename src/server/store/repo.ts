@@ -171,7 +171,7 @@ export function createStore(db: Db) {
     },
     updateTemplate(id: number, patch: { name?: string; description?: string; theme?: Theme; textSizes?: TextSizes }): Template {
       const cur = getTemplate(id);
-      if (cur.builtin) throw new StoreError('기본 템플릿은 고칠 수 없습니다. 복사해서 쓰세요', 409);
+      if (cur.builtin && (patch.name !== undefined || patch.description !== undefined)) throw new StoreError('기본 템플릿은 디자인만 수정할 수 있습니다', 409);
       const name = (patch.name ?? cur.name).trim();
       if (!name) throw new StoreError('템플릿 이름을 넣어 주세요');
       if (name !== cur.name) assertTemplateNameFree(cur.clinicId, name, id); // 이름을 바꿀 때만 본다(옛 자료에 겹치는 이름이 있어도 테마만 고치는 일은 막지 않는다)
@@ -266,7 +266,7 @@ export function createStore(db: Db) {
       db.prepare('INSERT OR IGNORE INTO assets (clinic_id, kind, path, created_at) VALUES (?,?,?,?)').run(clinicId, kind, path, now());
     },
 
-    /** 처음 한 번: 클리닉 2곳과 블리비 지점 3곳. 기본 템플릿 3개는 켤 때마다 코드의 기본값으로 맞춘다(고칠 수 없는 템플릿이라 덮어써도 된다). */
+    /** 처음 한 번: 클리닉 2곳과 블리비 지점 3곳. 기본 템플릿은 빠진 것만 추가해 저장한 디자인을 보존한다. */
     seed(): void {
       tx(db, () => {
         const n = (db.prepare('SELECT count(*) AS n FROM clinics').get() as { n: number }).n;
@@ -281,7 +281,6 @@ export function createStore(db: Db) {
           const row = db.prepare('SELECT id FROM templates WHERE builtin = 1 AND name = ?').get(name) as { id: number } | undefined;
           const desc = FRAME_INFO[frame].desc;
           if (!row) insertTemplate(null, name, frame, theme, defaultTextSizes(frame), true, 'menu', desc);
-          else db.prepare('UPDATE templates SET kind = ?, frame = ?, description = ?, theme_json = ?, text_sizes_json = ? WHERE id = ?').run('menu', frame, desc, JSON.stringify(themeSchema.parse(theme)), JSON.stringify(textSizesSchema.parse(defaultTextSizes(frame))), row.id);
         }
       });
     },

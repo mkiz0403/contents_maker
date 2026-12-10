@@ -5,9 +5,9 @@ import { SIZES, fileBase, sizesFor } from '../../shared/tokens.ts';
 import { pageHtml } from '../engine/render.ts';
 import { Ic } from './Icons.tsx';
 import { pad } from './logic.ts';
-import { Thumb } from './Make.tsx';
+import { ThemePane, Thumb } from './Make.tsx';
 import { TemplatePreview } from './Preview.tsx';
-import { S, addBranch, addClinic, askConfirm, branchOf, clinicOf, closeDlg, closeFull, createWork, curTemplate, defaultTemplate, doExport, openFull, removeClinic, renameTemplate, runConfirm, saveTemplate, updateClinic } from './store.ts';
+import { S, addBranch, addClinic, askConfirm, branchOf, clinicOf, closeDlg, closeFull, createWork, curTemplate, defaultTemplate, doExport, openFull, removeClinic, renameTemplate, runConfirm, saveDesign, setSize, saveTemplate, updateClinic } from './store.ts';
 
 export const fmtSaved = (iso: string) => new Date(iso).toLocaleString('ko-KR', { month: 'long', day: 'numeric', hour: '2-digit', minute: '2-digit' });
 
@@ -42,6 +42,7 @@ export function Dialogs() {
       <Dlg open={S.dlg === 'clinic'} onClose={closeDlg} id="clinicDlg" label="clH" className="dlg-s">{() => <ClinicBody />}</Dlg>
       <Dlg open={S.dlg === 'clinicEdit'} onClose={closeDlg} id="clinicEditDlg" label="clEH" className="dlg-s">{() => <ClinicEditBody />}</Dlg>
       <Dlg open={S.dlg === 'branch'} onClose={closeDlg} id="branchDlg" label="brH" className="dlg-s">{() => <BranchBody />}</Dlg>
+      <Dlg open={S.dlg === 'tplDesign'} onClose={closeDlg} id="designDlg" label="designH" className="dlg-m">{() => <DesignBody />}</Dlg>
       <Dlg open={S.dlg === 'tplRename'} onClose={closeDlg} id="renameDlg" label="rnH" className="dlg-s">{() => <RenameTplBody />}</Dlg>
       <Dlg open={S.dlg === 'confirm'} onClose={closeDlg} id="confirmDlg" label="cfH" className="dlg-s">{() => <ConfirmBody />}</Dlg>
     </>
@@ -257,6 +258,24 @@ function ConfirmBody() {
     </>
   );
 }
+function DesignBody() {
+  const [busy, setBusy] = useState(false);
+  const page = S.layouts[S.size][0];
+  return <>
+    <header className="dlg-h"><h2 id="designH">{curTemplate()?.name} · 디자인 수정</h2></header>
+    <div className="dlg-b design-body" inert={busy}>
+      <aside>{page && <Thumb size={S.size} page={page} tw={220} />}</aside>
+      <div id="paneTheme">
+        <div className="tf"><span className="tf-l">크기</span><span className="tf-c">{sizesFor(S.tpl).map((size) =>
+          <button key={size} className="btn sm" aria-pressed={size === S.size} onClick={() => setSize(size)}>{SIZES[size].label}</button>)}</span></div>
+        <ThemePane />
+      </div>
+    </div>
+    <footer className="dlg-f"><button className="btn" onClick={closeDlg} disabled={busy}>취소</button>
+      <button className="btn pri" disabled={busy} onClick={() => { setBusy(true); void saveDesign().finally(() => setBusy(false)); }}>디자인 저장</button></footer>
+  </>;
+}
+
 function RenameTplBody() {
   const t = S.renameTpl;
   const [name, setName] = useState(t?.name ?? '');

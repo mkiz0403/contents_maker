@@ -30,6 +30,7 @@ export const api = {
   deleteBranch: (id: number) => req<{ ok: true }>('DELETE', `/api/branches/${id}`),
   templates: (clinicId: number) => req<Template[]>('GET', `/api/clinics/${clinicId}/templates`),
   createTemplate: (clinicId: number, name: string, frame: Frame, theme: Theme, textSizes: TextSizes) => req<Template>('POST', `/api/clinics/${clinicId}/templates`, { name, frame, theme, textSizes }),
+  saveTemplateDesign: (id: number, theme: Theme, textSizes: TextSizes) => req<Template>('PATCH', `/api/templates/${id}`, { theme, textSizes }),
   renameTemplate: (id: number, name: string, description: string) => req<Template>('PATCH', `/api/templates/${id}`, { name, description }),
   deleteTemplate: (id: number) => req<{ ok: true }>('DELETE', `/api/templates/${id}`),
   copyTemplate: (id: number, clinicId: number, name?: string) => req<Template>('POST', `/api/templates/${id}/copy`, { clinicId, name }),

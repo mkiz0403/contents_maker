@@ -133,10 +133,14 @@ describe('SQLite 저장소', () => {
     expect(store.saveAsTemplate(p.id, '', own.id).id).toBe(own.id);
   });
 
-  it('기본 템플릿은 고치거나 지울 수 없고 복사만 된다', () => {
+  it('기본 템플릿은 디자인을 수정하고 재시작 뒤에도 유지한다', () => {
     const { store } = fresh();
     const clinic = store.listClinics()[0];
     const base = store.listTemplates(clinic.id)[0];
+    const theme = { ...base.theme, price: '#123456' };
+    store.updateTemplate(base.id, { theme });
+    store.seed();
+    expect(store.getTemplate(base.id).theme.price).toBe('#123456');
     expect(() => store.updateTemplate(base.id, { name: 'x' })).toThrow(StoreError);
     expect(() => store.deleteTemplate(base.id)).toThrow(StoreError);
     const copy = store.copyTemplate(base.id, clinic.id);
