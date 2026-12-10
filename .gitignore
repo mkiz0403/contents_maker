@@ -1,0 +1,16 @@
+# 의존성·빌드 결과
+node_modules/
+dist/
+
+# 시험 결과
+test-results/
+playwright-report/
+playwright.alt.config.ts
+
+# 디자이너 작업물(실제 DB·업로드·백업). 저장소에 넣지 않는다
+data/
+
+# 기타
+.DS_Store
+*.log
+.env*
