@@ -152,7 +152,7 @@ describe('API', () => {
     const mine = (await call('POST', `/api/templates/${base.id}/copy`, { clinicId: made.id })).json;
     expect((await call('PATCH', `/api/templates/${mine.id}`, { name: '내 겨울' })).json).toMatchObject({ name: '내 겨울', kind: 'menu', frame: base.frame });
     expect((await call('PATCH', `/api/templates/${mine.id}`, { name: '블리비 겨울' })).status).toBe(409); // 기본 템플릿 이름과도 겹치면 안 된다
-    expect((await call('PATCH', `/api/templates/${base.id}`, { name: '기본은 못 바꿈' })).status).toBe(409);
+    expect((await call('PATCH', `/api/templates/${base.id}`, { name: '내 겨울' })).status).toBe(409);
     expect((await call('DELETE', `/api/clinics/${made.id}`)).status).toBe(200);
     expect((await call('GET', `/api/clinics/${made.id}`)).status).toBe(404);
     expect((await call('POST', `/api/templates/${mine.id}/copy`, { clinicId: c0.id })).status).toBe(404); // 클리닉과 함께 지워진 템플릿

@@ -12,7 +12,7 @@ async function getBrowser(): Promise<Browser> {
 }
 export async function closeBrowser(): Promise<void> { await browser?.close(); browser = null; }
 
-export const exportPngs: Exporter = async (projectId, origin, outDir, baseName) => {
+export const exportPngs: Exporter = async (projectId, origin, outDir, baseName, pages) => {
   const b = await getBrowser();
   const ctx = await b.newContext({ viewport: { width: 1200, height: 1500 }, deviceScaleFactor: 1 });
   try {
@@ -26,7 +26,9 @@ export const exportPngs: Exporter = async (projectId, origin, outDir, baseName) 
     const files: ExportFile[] = [];
     const els = await page.locator('[data-export]').all();
     for (const el of els) {
-      const [size, n] = ((await el.getAttribute('data-export')) || '').split(':');
+      const key = await el.getAttribute('data-export') || '';
+      if (pages && !pages.includes(key)) continue;
+      const [size, n] = key.split(':');
       const file = `${baseName}_${size.toUpperCase()}_${String(n).padStart(2, '0')}.png`;
       await el.screenshot({ path: join(outDir, file), animations: 'disabled' });
       const box = await el.boundingBox();

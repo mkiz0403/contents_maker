@@ -98,7 +98,7 @@ export function createStore(db: Db) {
   };
   /** 이 클리닉에서 보이는 이름(내 템플릿 + 기본 템플릿) 안에서 겹치면 안 된다. DB 유일 색인은 클리닉 안에서만 보므로 기본 템플릿과의 겹침은 여기서 막는다 */
   const assertTemplateNameFree = (clinicId: number | null, name: string, exceptId = 0) => {
-    const dup = db.prepare('SELECT 1 FROM templates WHERE name = ? AND id != ? AND (clinic_id = ? OR clinic_id IS NULL)').get(name, exceptId, clinicId);
+    const dup = db.prepare('SELECT 1 FROM templates WHERE name = ? AND id != ? AND (? IS NULL OR clinic_id = ? OR clinic_id IS NULL)').get(name, exceptId, clinicId, clinicId);
     if (dup) throw new StoreError(`같은 이름의 템플릿이 이미 있습니다: ${name}`, 409);
   };
   const getBranch = (id: number): Branch => {
@@ -171,10 +171,9 @@ export function createStore(db: Db) {
     },
     updateTemplate(id: number, patch: { name?: string; description?: string; theme?: Theme; textSizes?: TextSizes }): Template {
       const cur = getTemplate(id);
-      if (cur.builtin && (patch.name !== undefined || patch.description !== undefined)) throw new StoreError('기본 템플릿은 디자인만 수정할 수 있습니다', 409);
       const name = (patch.name ?? cur.name).trim();
       if (!name) throw new StoreError('템플릿 이름을 넣어 주세요');
-      if (name !== cur.name) assertTemplateNameFree(cur.clinicId, name, id); // 이름을 바꿀 때만 본다(옛 자료에 겹치는 이름이 있어도 테마만 고치는 일은 막지 않는다)
+      if (name !== cur.name) assertTemplateNameFree(cur.builtin ? null : cur.clinicId, name, id); // 이름을 바꿀 때만 본다(옛 자료에 겹치는 이름이 있어도 테마만 고치는 일은 막지 않는다)
       const desc = cleanDesc(patch.description ?? cur.description);
       const theme = themeSchema.parse(patch.theme ?? cur.theme), ts = cleanTextSizes(patch.textSizes ?? cur.textSizes, cur.frame);
       unique(() => db.prepare('UPDATE templates SET name = ?, description = ?, theme_json = ?, text_sizes_json = ?, updated_at = ? WHERE id = ?').run(name, desc, JSON.stringify(theme), JSON.stringify(ts), now(), id), `같은 이름의 템플릿이 이미 있습니다: ${name}`);
@@ -278,7 +277,7 @@ export function createStore(db: Db) {
         }
         const builtins: [string, Frame, Theme][] = [['블리비 겨울', 'a', THEME_VELYB_WINTER()], ['블리비 가을', 'b', THEME_VELYB_AUTUMN()], ['더셀 12월', 'c', THEME_THECELL()]];
         for (const [name, frame, theme] of builtins) {
-          const row = db.prepare('SELECT id FROM templates WHERE builtin = 1 AND name = ?').get(name) as { id: number } | undefined;
+          const row = db.prepare('SELECT id FROM templates WHERE builtin = 1 AND frame = ?').get(frame) as { id: number } | undefined;
           const desc = FRAME_INFO[frame].desc;
           if (!row) insertTemplate(null, name, frame, theme, defaultTextSizes(frame), true, 'menu', desc);
         }

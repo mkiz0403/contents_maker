@@ -64,9 +64,10 @@ async function exportPngs(p: Page, n: number) {
   await expect(p.locator('#expDir')).toBeVisible({ timeout: 60_000 });
   await expect(p.locator('#expNote')).toContainText(`PNG ${n}장을 저장했습니다`);
   const dir = (await p.locator('#expDir').innerText()).trim();
-  const names = await p.locator('#exportDlg .exp-f a').evaluateAll((els) => els.map((a) => a.getAttribute('download') || ''));
+  const igCount = await p.locator('#exportDlg .exp-g').filter({ has: p.getByLabel('IG 전체 선택') }).locator('.exp-f a').count();
+  const names = await p.locator('#exportDlg .exp-f a').evaluateAll(els => els.map(a => a.getAttribute('download') || ''));
   expect(names).toHaveLength(n);
-  return names.map((name) => ({ name, ...pngSize(join(dir, name)) }));
+  return names.map((name, index) => ({ name, dir, ig: index < igCount, ...pngSize(join(dir, index < igCount ? '' : 'LINE', name)) }));
 }
 
 test.beforeEach(async ({ page }) => {
@@ -210,7 +211,7 @@ test('글자 크기 입력 → 템플릿으로 저장 → 그 템플릿으로 �
   await page.locator('#paneTheme [data-th="noShrink"]').check();
   await expect(page.locator('#paneTheme')).not.toContainText('길면');
   // 「기본값으로」는 지금 크기(IG)의 글자 크기만 템플릿 틀의 기본값으로 돌린다
-  await page.locator('#paneTheme').getByRole('button', { name: '기본값으로' }).click();
+  await page.locator('#paneTheme .tf').filter({ has: page.getByText('맞춤', { exact: true }) }).getByRole('button', { name: '기본값으로', exact: true }).click();
   await expect(toast(page)).toContainText('IG 글자 크기를 틀 A의 기본값으로 되돌렸습니다');
   for (const [label, v] of [['시술명', '28'], ['가격 구분', '21'], ['가격', '36'], ['시술 내용', '24']]) await expect(page.getByLabel(`${label} 글자 크기`, { exact: true })).toHaveValue(v);
   await expect(page.locator('#stagePage .pc-name').first()).toHaveCSS('font-size', '28px');
@@ -377,18 +378,37 @@ test('테마 칸: 주석 위치만 바꿔 장이 다시 나뉘어도, 꽉 채운
 });
 
 test('PNG 저장: 정확한 크기의 파일이 나온다 (IG 1080×1350, LINE 1040×937)', async ({ page }) => {
-  await newWork(page, '블리비', '블리비 겨울', 'PNG 시험');
+  await newWork(page, '블리비', '블리비 겨울', 'PNG 시험', '江南駅店 · 강남역점');
   await sampleToMake(page);
   const files = await exportPngs(page, 8);
-  expect(files.map((f) => f.name)).toEqual(['PNG-시험_IG_01.png', 'PNG-시험_IG_02.png', 'PNG-시험_IG_03.png', 'PNG-시험_LINE_01.png', 'PNG-시험_LINE_02.png', 'PNG-시험_LINE_03.png', 'PNG-시험_LINE_04.png', 'PNG-시험_LINE_05.png']);
-  for (const f of files) expect({ w: f.w, h: f.h }, f.name).toEqual(f.name.includes('_IG_') ? { w: 1080, h: 1350 } : { w: 1040, h: 937 });
+  expect(files.map(f => f.name)).toEqual([2, 3, 4, 2, 3, 4, 5, 6].map(n => `강남역점-0${n}.png`));
+  expect(files[0].dir.endsWith('/강남역점')).toBe(true);
+  for (const f of files) expect({ w: f.w, h: f.h }, f.name).toEqual(f.ig ? { w: 1080, h: 1350 } : { w: 1040, h: 937 });
   await expect(toast(page)).toContainText('PNG 8장을 저장했습니다');
+  await page.getByLabel('IG 전체 선택').uncheck();
+  await page.getByLabel('LINE 전체 선택').uncheck();
+  await expect(page.locator('#expSave')).toBeDisabled();
+  await page.getByLabel('IG 2장', { exact: true }).check();
+  await expect(page.getByLabel('IG 전체 선택')).toHaveJSProperty('indeterminate', true);
+  await page.getByLabel('LINE 3장', { exact: true }).check();
+  await expect(page.locator('#expCount2')).toHaveText('2장');
+  await expect(page.locator('#expNote')).toContainText('바로 저장');
+  await expect(page.locator('#exportDlg li:has(input:checked) .exp-f')).toHaveText(['강남역점-02.png', '강남역점-02.png']);
+  await page.locator('#expSave').click();
+  await expect(page.locator('#expNote')).toContainText('PNG 2장을 저장했습니다');
+  const folder = await page.locator('#expDir').innerText();
+  expect(join(folder, '강남역점')).toBe(files[0].dir);
+  expect(readFileSync(join(folder, '강남역점-02.png'))).toEqual(readFileSync(join(files[0].dir, '강남역점-03.png')));
+  expect(readFileSync(join(folder, '강남역점-02 (2).png'))).toEqual(readFileSync(join(files[0].dir, 'LINE', '강남역점-04.png')));
   // 1:1로 보기
   await page.locator('#exportDlg [data-full="ig:0"]').click();
-  await expect(page.locator('#fullH')).toContainText('PNG-시험_IG_01.png');
+  await expect(page.locator('#fullH')).toContainText('IG 1장');
   await page.locator('#fullClose').click();
   await page.locator('#expCancel').click();
   await expect(page.locator('#exportDlg')).toBeHidden();
+  await home(page);
+  const projectId = await card(page, 'PNG 시험').getAttribute('data-id');
+  expect((await page.request.delete(`/api/projects/${projectId}`)).ok()).toBe(true);
 });
 
 test('더셀: 2단 틀 — 참고 2번 장과 같은 열 배치, 전체 폭 섹션, 가격 표기', async ({ page }) => {
@@ -398,6 +418,8 @@ test('더셀: 2단 틀 — 참고 2번 장과 같은 열 배치, 전체 폭 섹�
   await expect.poll(cols).toEqual(['オンダリフト=13', 'サーマクール=9,シュリンクユニバース=4']);
   await expect(page.locator('#stagePage .pc-price').first()).toHaveText('800,000₩');
   await expect(page.locator('#stagePage .pc-badge')).toHaveCount(0);
+  await expect(page.locator('#stagePage .pc-item').first()).toHaveCSS('padding-left', '16px');
+  await expect(page.locator('#stagePage .pc-item').first()).toHaveCSS('padding-right', '16px');
   await expect(page.locator('#warnSum .warn-t')).toHaveCount(0);
   // 틀 C는 IG만, 끌기·꽉 채우기·페이지 고르기는 꺼져 있다(숨기지 않는다)
   await expect(page.locator('#tplCard')).toHaveAttribute('data-frame', 'c');
@@ -500,16 +522,22 @@ test('새 클리닉을 만들어도 기본 템플릿으로 바로 작업을 시�
   await saved(page);
   await home(page);
   await expect(page.locator('#works article[data-work]')).toHaveCount(1);
-  await expect(card(page, '첫 작업').locator('.wcard-m')).toHaveText('「블리비 겨울」 · 틀 A · 19개');
+  await expect(card(page, '첫 작업').locator('.wcard-m')).toHaveText('지점 없음 · 「블리비 겨울」 · 틀 A · 19개');
   // 작업 복사 · 지우기
   await card(page, '첫 작업').getByRole('button', { name: '복사' }).click();
   await expect(toast(page)).toContainText('「첫 작업 사본」을 만들었습니다');
   await expect(page.locator('#works article[data-work]')).toHaveCount(2);
-  await card(page, '첫 작업 사본').getByRole('button', { name: '지우기' }).click();
-  await expect(page.locator('#confirmDlg')).toContainText('「첫 작업 사본」 작업을 지울까요?');
+  await card(page, '첫 작업 사본').getByRole('button', { name: '작업명 수정' }).click();
+  await page.getByRole('textbox', { name: '작업명' }).fill('새 작업명');
+  await page.getByRole('textbox', { name: '작업명' }).press('Enter');
+  await expect(card(page, '새 작업명')).toBeVisible();
+  await page.reload();
+  await ready(page);
+  await card(page, '새 작업명').getByRole('button', { name: '지우기' }).click();
+  await expect(page.locator('#confirmDlg')).toContainText('「새 작업명」 작업을 지울까요?');
   await page.locator('#confirmDlg').getByRole('button', { name: '취소' }).click(); // 취소하면 그대로
   await expect(page.locator('#works article[data-work]')).toHaveCount(2);
-  await card(page, '첫 작업 사본').getByRole('button', { name: '지우기' }).click();
+  await card(page, '새 작업명').getByRole('button', { name: '지우기' }).click();
   await page.locator('#confirmRun').click();
   await expect(toast(page)).toContainText('작업을 지웠습니다');
   await expect(page.locator('#works article[data-work]')).toHaveCount(1);
@@ -580,7 +608,7 @@ test('틀 B(블리비 가을): 견본이 그려지고 PNG로 나온다 · 가격
   await expect(page.locator('#btnExport')).toBeEnabled();
   const n = (await page.locator('#expTop').innerText()).match(/\d+/g)!.reduce((a, x) => a + Number(x), 0);
   const files = await exportPngs(page, n);
-  for (const f of files) expect({ w: f.w, h: f.h }, f.name).toEqual(f.name.includes('_IG_') ? { w: 1080, h: 1350 } : { w: 1040, h: 937 });
+  for (const f of files) expect({ w: f.w, h: f.h }, f.name).toEqual(f.ig ? { w: 1080, h: 1350 } : { w: 1040, h: 937 });
 });
 
 test('고친 직후 바로 새로 고쳐도(1초 안) 저장된다', async ({ page }) => {
@@ -591,10 +619,11 @@ test('고친 직후 바로 새로 고쳐도(1초 안) 저장된다', async ({ pa
   await page.locator('#clinicIn').fill('닫기 직전 고침');
   await reopen(page, '닫기 직전 고침'); // 작업 목록의 카드 이름이 이미 새 이름이다
   await expect(page.locator('#clinicIn')).toHaveValue('닫기 직전 고침');
-  // 이름을 고친 뒤 PNG를 만들면 파일 이름이 새 이름을 따른다
+  // 작업명을 고친 뒤에도 PNG는 지점 폴더에 저장한다
   await page.locator('#steps .stp[data-go="3"]').click();
   const files = await exportPngs(page, 8);
-  expect(files[0].name).toBe('닫기-직전-고침_IG_01.png');
+  expect(files[0].dir.endsWith('/지점 없음')).toBe(true);
+  expect(files[0].name).toMatch(/^지점 없음-02(?: \(\d+\))?\.png$/);
 });
 
 test('저장하지 못하면 PNG 저장·템플릿 저장으로 넘어가지 않고, 다시 되면 이어서 저장한다', async ({ page }) => {
@@ -851,14 +880,14 @@ test('지점: 새 작업을 지점에 넣어 두고, 윗줄 지점 고르기로 
   await home(page);
   // 모든 지점: 카드에 지점이 적힌다
   await expect(page.locator('#branchSel option:checked')).toHaveText('모든 지점');
-  await expect(card(page, '강남 지점 시험').locator('.wcard-m')).toHaveText('江南駅店 · 「블리비 겨울」 · 틀 A · 19개');
+  await expect(card(page, '강남 지점 시험').locator('.wcard-m')).toHaveText('강남역점 · 「블리비 겨울」 · 틀 A · 19개');
   await expect(page.locator('#branchSel option', { hasText: '江南駅店' })).toHaveText(/\(\d+\)$/); // 작업 수
-  // 지점으로 거르면 그 지점의 작업만 보이고, 카드의 지점 표시는 빠진다
+  // 지점으로 거르면 그 지점의 작업만 보이고, 카드에도 한글 지점명이 보인다
   const gangnam = await page.locator('#branchSel option', { hasText: '江南駅店' }).getAttribute('value');
   await page.locator('#branchSel').selectOption(gangnam!);
   await expect(page.locator('#boardCtx')).toContainText('江南駅店');
   await expect(page.locator('#works article[data-work]')).toHaveCount(1);
-  await expect(card(page, '강남 지점 시험').locator('.wcard-m')).toHaveText('「블리비 겨울」 · 틀 A · 19개');
+  await expect(card(page, '강남 지점 시험').locator('.wcard-m')).toHaveText('강남역점 · 「블리비 겨울」 · 틀 A · 19개');
   const myeongdong = await page.locator('#branchSel option', { hasText: '明洞店' }).getAttribute('value');
   await page.locator('#branchSel').selectOption(myeongdong!);
   await expect(page.locator('#board .board-empty')).toContainText('明洞店에 저장한 작업이 아직 없습니다');
@@ -897,7 +926,7 @@ test('지점: 새 작업을 지점에 넣어 두고, 윗줄 지점 고르기로 
   await expect(card(page, '강남 지점 시험')).toBeVisible();
 });
 
-test('템플릿 탭: 종류별로 보이고(운영시간은 추후), 복사한 템플릿만 이름을 바꾸거나 지울 수 있다', async ({ page }) => {
+test('템플릿 탭: 종류별로 보이고(운영시간은 추후), 공용·복사 템플릿의 이름과 설명을 바꾸고 복사본을 지운다', async ({ page }) => {
   await open(page, '블리비');
   await page.locator('#tabTemplates').click();
   await expect(page.locator('#tabTemplates')).toHaveAttribute('aria-selected', 'true');
@@ -915,7 +944,16 @@ test('템플릿 탭: 종류별로 보이고(운영시간은 추후), 복사한 �
   await expect(winter.locator('.wcard-m')).toHaveText(['카테고리 띠가 있는 템플릿', '틀 A · 카테고리 띠']);
   await expect(winter.locator('.tag')).toHaveText('기본 · 모든 클리닉');
   await expect(winter.locator('.pv[data-state="ok"] .pg-sc')).toBeAttached();
-  await expect(winter.getByRole('button', { name: '이름·설명 바꾸기' })).toHaveCount(0);
+  await winter.getByRole('button', { name: '이름·설명 바꾸기' }).click();
+  await page.locator('#renameTplName').fill('공용 겨울');
+  await page.locator('#renameTplDesc').fill('모든 지점의 겨울 행사');
+  await page.locator('#renameDlg').getByRole('button', { name: '저장', exact: true }).click();
+  const shared = menu.locator('article[data-tpl="공용 겨울"]');
+  await expect(shared.locator('.tpl-desc')).toHaveText('모든 지점의 겨울 행사');
+  await shared.getByRole('button', { name: '이름·설명 바꾸기' }).click();
+  await page.locator('#renameTplName').fill('블리비 겨울');
+  await page.locator('#renameTplDesc').fill('카테고리 띠가 있는 템플릿');
+  await page.locator('#renameDlg').getByRole('button', { name: '저장', exact: true }).click();
   await expect(winter.getByRole('button', { name: '지우기' })).toHaveCount(0);
   const before = await menu.locator('article[data-tpl]').count();
   // 복사 → 내 템플릿(이름 바꾸기 · 지우기)
@@ -1000,7 +1038,7 @@ test('글자별 글꼴: 시술명 글꼴을 고르면 미리보기·LINE·PNG �
   await expect(sel('name')).toHaveValue('mincho');
   await expect(name).toHaveCSS('font-family', /Shippori Mincho B1/);
   // 「기본값으로」: 글자 크기와 함께 글꼴도 틀의 처음 글꼴로(IG·LINE 모두)
-  await page.locator('#paneTheme').getByRole('button', { name: '기본값으로' }).click();
+  await page.locator('#paneTheme .tf').filter({ has: page.getByText('맞춤', { exact: true }) }).getByRole('button', { name: '기본값으로', exact: true }).click();
   await expect(toast(page)).toContainText('글꼴도 처음 글꼴로 되돌렸습니다');
   await expect(sel('name')).toHaveValue('line-seed');
   await expect(name).toHaveCSS('font-family', /LINE Seed JP/);

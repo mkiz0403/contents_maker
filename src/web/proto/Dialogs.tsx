@@ -1,10 +1,10 @@
 // 대화상자. PNG 저장·1:1 보기는 화면 시안의 것을 옮겼고, 나머지(새 작업·템플릿·클리닉·지점)는 시안의 대화상자 틀로 새로 만든 것이다.
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { DESC_MAX, FRAME_INFO, TEMPLATE_KINDS, templateDesc } from '../../shared/kinds.ts';
-import { SIZES, fileBase, sizesFor } from '../../shared/tokens.ts';
+import { SIZES, sizesFor } from '../../shared/tokens.ts';
 import { pageHtml } from '../engine/render.ts';
 import { Ic } from './Icons.tsx';
-import { pad } from './logic.ts';
+import { exportPageName, exportBranchName } from '../../shared/export-names.ts';
 import { ThemePane, Thumb } from './Make.tsx';
 import { TemplatePreview } from './Preview.tsx';
 import { S, addBranch, addClinic, askConfirm, branchOf, clinicOf, closeDlg, closeFull, createWork, curTemplate, defaultTemplate, doExport, openFull, removeClinic, renameTemplate, runConfirm, saveDesign, setSize, saveTemplate, updateClinic } from './store.ts';
@@ -50,11 +50,22 @@ export function Dialogs() {
 }
 
 // ===== PNG 저장: 파일 목록 · 작은 그림 · 1:1 보기. 「저장」을 누르면 서버가 같은 화면을 찍어 PNG로 만든다 =====
-const fileName = (sz: 'ig' | 'line', i: number) => `${fileBase(S.clinic)}_${SIZES[sz].label}_${pad(i + 1)}.png`;
 function ExportBody() {
   const groups = sizesFor(S.tpl).map((sz) => ({ sz, pages: S.layouts[sz] }));
+  const [excluded, setExcluded] = useState(new Set<string>());
+  const keysFor = (size: string, length: number) => Array.from({ length }, (_, i) => `${size}:${i + 1}`);
+  const selected = groups.flatMap(g => keysFor(g.sz, g.pages.length)).filter(key => !excluded.has(key));
+  const toggle = (keys: string[], checked: boolean) => {
+    S.exportRes = null;
+    setExcluded(previous => {
+      const next = new Set(previous);
+      for (const key of keys) { if (checked) next.delete(key); else next.add(key); }
+      return next;
+    });
+  };
   const warns = groups.flatMap((g) => g.pages.flatMap((p) => p.warns));
   const total = groups.reduce((a, g) => a + g.pages.length, 0);
+  const allSelected = selected.length === total;
   const res = S.exportRes, busy = S.exporting, blocked = !!S.review?.blocks.length;
   const made = new Map((res?.files || []).map((f) => [`${f.size}:${f.page}`, f])); // 서버가 만든 파일 이름이 기준이다
   return (
@@ -64,13 +75,19 @@ function ExportBody() {
         {warns.length > 0 && <div className="callout warn" role="status"><Ic name="alert" /><div><b>넘침 경고 {warns.length}건</b><p>{[...new Set(warns.map((w) => w.w))].join(' · ')}</p></div></div>}
         {groups.map((g) => {
           const sz = SIZES[g.sz];
+          const keys = keysFor(g.sz, g.pages.length);
+          const selectedKeys = keys.filter(key => !excluded.has(key));
+          const count = selectedKeys.length;
           return (
-            <section className="exp-g" key={g.sz}><h3>{sz.label} <span className="muted num">{sz.w} × {sz.h} px · {g.pages.length}장</span></h3>
+            <section className="exp-g" key={g.sz}><h3><label><input type="checkbox" checked={count > 0 && count === keys.length} disabled={busy || !keys.length}
+              ref={el => { if (el) el.indeterminate = count > 0 && count < keys.length; }}
+              onChange={e => toggle(keys, e.target.checked)} /> {sz.label} 전체 선택</label> <span className="muted num">{sz.w} × {sz.h} px · {g.pages.length}장</span></h3>
               <ol className="exp-list">{g.pages.map((p, i) => {
-                const f = made.get(`${g.sz}:${i + 1}`);
+                const f = made.get(keys[i]);
+                const number = selectedKeys.indexOf(keys[i]) + 1;
                 return (
-                  <li key={i}><Thumb size={g.sz} page={p} tw={150} />
-                    <span className="exp-f num">{f?.file ?? fileName(g.sz, i)}{f && <a href={f.url} download={f.file}>내려받기</a>}</span>
+                  <li key={i}><label><input type="checkbox" disabled={busy} checked={!excluded.has(keys[i])} onChange={e => toggle([keys[i]], e.target.checked)} /> {sz.label} {i + 1}장</label><Thumb size={g.sz} page={p} tw={150} />
+                    <span className="exp-f num">{f?.file ?? (number ? exportPageName(branchOf(S.branchId), number) : '선택 안 됨')}{f?.url && <a href={f.url} download={f.file}>내려받기</a>}</span>
                     <button type="button" className="btn sm" data-full={`${g.sz}:${i}`} onClick={() => openFull(g.sz, i)}><Ic name="scan" />1:1로 보기</button></li>
                 );
               })}</ol>
@@ -82,9 +99,10 @@ function ExportBody() {
         <span className="fine" id="expNote">{res
           ? <>PNG {res.files.length}장을 저장했습니다. 저장 폴더: <code id="expDir">{res.dir}</code></>
           : busy ? 'PNG를 만드는 중입니다. 잠시만 기다려 주세요…'
-            : '저장을 누르면 PNG를 한 번에 만들어 저장 폴더에 넣습니다. 파일 이름과 장수를 확인하세요.'}</span>
+            : !allSelected ? '선택한 PNG를 고른 폴더에 바로 저장합니다.'
+            : `IG는 「${exportBranchName(branchOf(S.branchId))}」 폴더에, LINE은 그 안의 「LINE」 폴더에 저장합니다.`}</span>
         <button type="button" className="btn" id="expCancel" disabled={busy} onClick={closeDlg}>닫기</button>
-        <button type="button" className="btn pri" id="expSave" disabled={busy || blocked || !total} onClick={() => void doExport()}><Ic name="download" />{busy ? 'PNG 만드는 중…' : <>PNG <span className="num" id="expCount2">{total}장</span> 저장</>}</button>
+        <button type="button" className="btn pri" id="expSave" disabled={busy || blocked || !selected.length} onClick={() => void doExport(selected, allSelected)}><Ic name="download" />{busy ? 'PNG 만드는 중…' : <>PNG <span className="num" id="expCount2">{selected.length}장</span> 저장</>}</button>
       </footer>
     </>
   );
@@ -94,7 +112,7 @@ function FullBody() {
   if (!p) return null;
   return (
     <>
-      <header className="dlg-h"><h2 id="fullH">{fileName(f.sz, f.i)} <span className="muted num">{SIZES[f.sz].w} × {SIZES[f.sz].h} px · 100%</span></h2><CloseBtn id="fullClose" onClick={closeFull} /></header>
+      <header className="dlg-h"><h2 id="fullH">{SIZES[f.sz].label} {f.i + 1}장 <span className="muted num">{SIZES[f.sz].w} × {SIZES[f.sz].h} px · 100%</span></h2><CloseBtn id="fullClose" onClick={closeFull} /></header>
       <div className="dlg-b full-b" id="fullBody" dangerouslySetInnerHTML={{ __html: pageHtml(S.theme, S.textSizes, S.tpl, f.sz, p, {}) }} />
     </>
   );

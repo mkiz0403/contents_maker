@@ -1,17 +1,19 @@
 // 로컬 서버 API (SPEC 14.3절). 화면은 이 API만 쓴다.
+import { chooseExportFolder, ensureExportDirectory, saveSelectedFiles } from './export-folder.ts';
 import { Hono } from 'hono';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { basename, extname, join } from 'node:path';
 import { frameSchema, kindSchema, layoutSchema, sheetSchema, textSizesSchema, themeSchema } from '../shared/schema.ts';
 import { analyzeSheet, parseSheet, verify } from '../shared/sheet.ts';
+import { exportBranchName } from '../shared/export-names.ts';
 import { fileBase } from '../shared/tokens.ts';
 import { z } from 'zod';
 import { StoreError, type Store } from './store/repo.ts';
 
 const MIME: Record<string, string> = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp' };
 export interface ExportFile { size: string; page: number; file: string; url: string; width: number; height: number }
-export type Exporter = (projectId: number, origin: string, outDir: string, baseName: string) => Promise<ExportFile[]>;
+export type Exporter = (projectId: number, origin: string, outDir: string, baseName: string, pages?: string[]) => Promise<ExportFile[]>;
 
 const id = (v: string | undefined) => {
   const n = Number(v);
@@ -130,6 +132,9 @@ export function createApp(store: Store, dataDir: string, exporter?: Exporter) {
   app.get('/uploads/:name', (c) => serveFrom(uploads, c.req.param('name') ?? '') ?? c.notFound());
   app.get('/exports/:pid/:name', (c) => serveFrom(exportsDir, `${c.req.param('pid')}/${c.req.param('name')}`) ?? c.notFound());
 
+  const previewDir = join(exportsDir, '.preview');
+  app.get('/export-preview/:name', c => serveFrom(previewDir, c.req.param('name')) ?? c.notFound());
+
   // ----- PNG 저장. 가격이 원본과 다르면 서버에서도 막는다
   app.post('/api/projects/:id/export', async (c) => {
     if (!exporter) throw new StoreError('PNG 저장 기능이 꺼져 있습니다', 501);
@@ -143,16 +148,35 @@ export function createApp(store: Store, dataDir: string, exporter?: Exporter) {
     let origin = c.req.header('origin') || '';
     if (!origin) { try { origin = new URL(c.req.header('referer') || c.req.url).origin; } catch { origin = ''; } }
     if (!LOCAL.test(origin)) throw new StoreError('이 컴퓨터에서만 저장할 수 있습니다', 403);
-    const outDir = join(exportsDir, String(p.id));
-    const files = await exporter(p.id, origin, outDir, fileBase(p.name));
-    // PNG를 만드는 동안 내용이 바뀌었으면 확인하지 않은 값이 찍혔을 수 있으니 버린다
-    const after = store.getProject(p.id);
-    const snap = (x: typeof p) => JSON.stringify([x.frame, x.sheetInput, x.sheet, x.theme, x.textSizes, x.layout]);
-    if (snap(after) !== snap(p)) {
-      for (const f of files) rmSync(join(outDir, f.file), { force: true });
-      throw new StoreError('PNG를 만드는 동안 내용이 바뀌었습니다. 다시 저장해 주세요', 409);
+    const options = z.object({ allSelected: z.boolean().optional(), pages: z.array(z.string().regex(/^(ig|line):[1-9]\d*$/)).min(1).optional() });
+    const { pages, allSelected = true } = c.req.header('content-type')?.includes('application/json') ? await body(c, options) : {};
+    const folder = pages ? process.env.E2E_PNG_FOLDER || await chooseExportFolder() : null;
+    if (pages && !folder) return c.json(null);
+    const outDir = folder ? mkdtempSync(join(exportsDir, '.stage-')) : join(exportsDir, String(p.id));
+    try {
+      const files = await exporter(p.id, origin, outDir, fileBase(p.name), pages);
+      // PNG를 만드는 동안 내용이 바뀌었으면 확인하지 않은 값이 찍혔을 수 있으니 버린다
+      const after = store.getProject(p.id);
+      const snap = (x: typeof p) => JSON.stringify([x.name, x.branchId, x.frame, x.sheetInput, x.sheet, x.theme, x.textSizes, x.layout]);
+      if (snap(after) !== snap(p)) {
+        for (const f of files) rmSync(join(outDir, f.file), { force: true });
+        throw new StoreError('PNG를 만드는 동안 내용이 바뀌었습니다. 다시 저장해 주세요', 409);
+      }
+      if (pages && files.length !== new Set(pages).size) throw new StoreError('페이지 구성이 바뀌었습니다. 저장 창을 다시 열어 주세요', 409);
+      if (!folder) return c.json({ dir: outDir, files });
+      mkdirSync(previewDir, { recursive: true });
+      const branch = p.branchId == null ? null : store.getBranch(p.branchId);
+      const dir = allSelected ? ensureExportDirectory(folder, exportBranchName(branch)) : folder;
+      const saved = saveSelectedFiles(files, outDir, dir, branch, allSelected);
+      for (const [i, f] of saved.entries()) {
+        const name = `${p.id}-${f.size}-${f.page}.png`;
+        renameSync(join(outDir, files[i].file), join(previewDir, name));
+        f.url = `/export-preview/${name}`;
+      }
+      return c.json({ dir, files: saved });
+    } finally {
+      if (folder) rmSync(outDir, { recursive: true, force: true });
     }
-    return c.json({ dir: outDir, files });
   });
 
   return app;

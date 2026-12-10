@@ -1,11 +1,12 @@
 // 작업 목록 화면: 클리닉 → 지점 → 작업 카드(미리보기·이름·최근 수정일). 템플릿 탭에서 종류별 템플릿을 복사·이름 바꾸기·지우기.
 // 편집 화면(ProtoApp의 3단계)은 그대로 두고 그 앞에 붙는다. 사용자 결정(2026-12-10): 카드 격자형, 앱은 이 화면에서 시작.
+import { useState } from 'react';
 import { FRAME_INFO, TEMPLATE_KINDS, templateDesc } from '../../shared/kinds.ts';
 import type { ProjectSummary, Template } from '../../shared/types.ts';
 import { fmtSaved } from './Dialogs.tsx';
 import { Ic } from './Icons.tsx';
 import { ProjectPreview, sampleSheet, TemplatePreview } from './Preview.tsx';
-import { S, after, askConfirm, branchOf, clinicOf, copyWork, deleteWork, duplicateTemplate, filteredProjects, openDlg, openProject, openRenameTpl, openTemplateDesign, removeTemplate, setHomeTab } from './store.ts';
+import { S, after, askConfirm, branchOf, clinicOf, copyWork, renameWork, deleteWork, duplicateTemplate, filteredProjects, openDlg, openProject, openRenameTpl, openTemplateDesign, removeTemplate, setHomeTab } from './store.ts';
 
 export const frameWord = (f: Template['frame']) => `틀 ${f.toUpperCase()} · ${FRAME_INFO[f].title}`;
 
@@ -42,6 +43,9 @@ export function Home() {
 }
 
 function Works({ works }: { works: ProjectSummary[] }) {
+  const [editing, setEditing] = useState<number | null>(null);
+  const [name, setName] = useState('');
+  const [busy, setBusy] = useState(false);
   const c = clinicOf();
   if (!c) return <div className="board-empty"><p>아직 클리닉이 없습니다.</p><button type="button" className="btn" onClick={() => openDlg('clinic')}><Ic name="plus" />클리닉 추가</button></div>;
   if (!works.length) {
@@ -62,13 +66,25 @@ function Works({ works }: { works: ProjectSummary[] }) {
           <article className="wcard" data-work={p.name} data-id={p.id}>
             <button type="button" className="wcard-pv" aria-label={`「${p.name}」 열기`} onClick={() => void openProject(p.id)}><ProjectPreview p={p} /></button>
             <div className="wcard-b">
-              <h3 className="wcard-t"><button type="button" className="lnk" onClick={() => void openProject(p.id)}>{p.name}</button></h3>
+              {editing === p.id ? <form className="work-rename" onSubmit={async e => {
+                e.preventDefault();
+                if (busy || !name.trim()) return;
+                setBusy(true);
+                try { if (await renameWork(p.id, name.trim())) setEditing(null); }
+                finally { setBusy(false); }
+              }}>
+                <input aria-label="작업명" autoFocus value={name} maxLength={200} onChange={e => setName(e.target.value)}
+                  onKeyDown={e => { if (e.key === 'Escape' && !busy) setEditing(null); }} />
+                <button className="btn sm" disabled={busy || !name.trim()}>저장</button>
+                <button type="button" className="btn sm ghost" disabled={busy} onClick={() => setEditing(null)}>취소</button>
+              </form> : <h3 className="wcard-t"><button type="button" className="lnk" onClick={() => void openProject(p.id)}>{p.name}</button></h3>}
               <p className="wcard-m">
-                {S.branchFilter === 'all' && S.branches.length > 0 && <>{p.branch ? <span className="jp">{p.branch}</span> : '지점 없음'} · </>}
+                {p.branchId == null ? '지점 없음' : branchOf(p.branchId)?.nameKo?.trim() || '한글 지점명 미등록'} · {' '}
                 {p.templateName ? `「${p.templateName}」 · ` : ''}틀 {p.frame.toUpperCase()} · {p.hasSheet ? <><span className="num">{p.itemCount}</span>개</> : '시트 없음'}
               </p>
-              <p className="wcard-d"><span className="muted">수정</span> <time className="num" dateTime={p.updatedAt}>{fmtSaved(p.updatedAt)}</time></p>
+              <p className="wcard-d"><time aria-label={`최근 수정 ${fmtSaved(p.updatedAt)}`} className="num" dateTime={p.updatedAt}>{fmtSaved(p.updatedAt)}</time></p>
               <div className="wcard-a">
+                {editing !== p.id && <button type="button" className="btn sm ghost" disabled={busy} onClick={() => { setName(p.name); setEditing(p.id); }}>작업명 수정</button>}
                 <button type="button" className="btn sm ghost" onClick={() => void copyWork(p.id)}>복사</button>
                 <button type="button" className="btn sm ghost" onClick={() => askConfirm({ title: '작업 지우기', body: `「${p.name}」 작업을 지울까요?`, note: '시트 내용과 배치·PNG 기록이 함께 지워지며 되돌릴 수 없습니다.', verb: '지우기', run: () => deleteWork(p.id) })}>지우기</button>
               </div>
@@ -112,10 +128,10 @@ function TemplateCard({ t }: { t: Template }) {
           <div className="wcard-a">
             <button type="button" className="btn sm ghost" title={t.builtin ? '복사본은 이 클리닉의 템플릿이 되어 이름을 바꾸거나 지울 수 있습니다' : undefined} onClick={() => void duplicateTemplate(t.id)}>복사</button>
             <button type="button" className="btn sm" onClick={() => void openTemplateDesign(t, sampleSheet(t.frame))}>디자인 수정</button>
-            {!t.builtin && <>
-              <button type="button" className="btn sm ghost" onClick={() => openRenameTpl(t)}>이름·설명 바꾸기</button>
+            <button type="button" className="btn sm ghost" onClick={() => openRenameTpl(t)}>이름·설명 바꾸기</button>
+            {!t.builtin &&
               <button type="button" className="btn sm ghost" onClick={() => askConfirm({ title: '템플릿 지우기', body: `템플릿 「${t.name}」을 지울까요?`, note: '이 템플릿으로 만든 작업은 그대로 남습니다. 되돌릴 수 없습니다.', verb: '지우기', run: () => removeTemplate(t.id) })}>지우기</button>
-            </>}
+            }
           </div>
         </div>
       </article>

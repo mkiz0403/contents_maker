@@ -12,6 +12,7 @@ export default defineConfig({
   reporter: 'list',
   use: { baseURL: url, viewport: { width: 1440, height: 900 } },
   webServer: {
+    env: { E2E_PNG_FOLDER: 'test-results/e2e-data' },
     command: prod
       ? 'rm -rf test-results/e2e-data && npx vite build && DATA_DIR=test-results/e2e-data node src/server/index.ts --prod'
       : 'rm -rf test-results/e2e-data && DATA_DIR=test-results/e2e-data node scripts/dev.mjs',

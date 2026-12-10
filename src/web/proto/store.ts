@@ -148,9 +148,9 @@ export const clinicOf = () => S.clinics.find((c) => c.id === S.clinicId) ?? null
 /** 작업 없이 바로 붙여넣기 시작할 때 쓰는 템플릿: 블리비 → 블리비 겨울, THE CELL → 더셀 12월, 그 밖 → 블리비 겨울 */
 export function defaultTemplate(): Template | null {
   const c = clinicOf();
-  const want = c && /THE ?CELL|더셀/i.test(`${c.name} ${c.nameJa ?? ''}`) ? '더셀 12월' : '블리비 겨울';
+  const want = c && /THE ?CELL|더셀/i.test(`${c.name} ${c.nameJa ?? ''}`) ? 'c' : 'a';
   const builtin = S.templates.filter((t) => t.builtin);
-  return builtin.find((t) => t.name === want) ?? builtin[0] ?? S.templates[0] ?? null;
+  return builtin.find((t) => t.frame === want) ?? builtin[0] ?? S.templates[0] ?? null;
 }
 function resetWork() {
   const t = defaultTemplate();
@@ -372,6 +372,16 @@ export function openRenameTpl(t: Template) { S.renameTpl = t; S.dlg = 'tplRename
 /** 지우기 확인을 띄운다(window.confirm 대신 시안의 작은 대화상자). 「지우기」를 누르면 run을 실행한다 */
 export function askConfirm(c: Confirm) { S.confirm = c; S.dlg = 'confirm'; emit(); }
 export function runConfirm() { const c = S.confirm; S.confirm = null; S.dlg = null; emit(); if (c) void c.run(); }
+export async function renameWork(id: number, name: string): Promise<boolean> {
+  try {
+    if (id === S.projectId && !(await flush())) return false;
+    const p = await api.updateProject(id, { name });
+    if (id === S.projectId) { S.clinic = p.name; S.clinicAuto = false; }
+    await refreshLists();
+    toast('작업명을 저장했습니다');
+    return true;
+  } catch (e) { toast(errMsg(e)); return false; }
+}
 export async function copyWork(id: number) {
   try { if (id === S.projectId && !(await flush())) return; const p = await api.copyProject(id); await refreshLists(); toast(`「${p.name}」을 만들었습니다`); } catch (e) { toast(errMsg(e)); }
 }
@@ -970,7 +980,7 @@ export function setTsMore(on: boolean) { S.tsMore = on; emit(); }
 export function openExport() { S.exportRes = null; S.dlg = 'export'; emit(); }
 export function openFull(sz: SizeKey, i: number) { S.full = { sz, i }; emit(); }
 export function closeFull() { S.full = null; emit(); }
-export async function doExport() {
+export async function doExport(pages: string[], allSelected: boolean) {
   if (S.exporting) return;
   if (inTour() || S.projectId == null) { toast('둘러보기 중에는 PNG를 만들지 않습니다. 끝나면 하던 작업에서 저장하세요'); return; }
   if (S.review?.blocks.length) return;
@@ -978,9 +988,9 @@ export async function doExport() {
   emit();
   try {
     if (await flush()) { // 저장이 안 됐으면 옛 내용이 찍히므로 만들지 않는다
-      const res = await api.exportPngs(S.projectId);
+      const res = await api.exportPngs(S.projectId, pages, allSelected);
       S.exportRes = res;
-      toast(`PNG ${res.files.length}장을 저장했습니다`);
+      if (res) toast(`PNG ${res.files.length}장을 저장했습니다`);
     }
   } catch (e) { toast(errMsg(e)); }
   S.exporting = false;
@@ -1051,8 +1061,9 @@ export async function tourStart() {
   const src = S as unknown as Record<string, unknown>;
   tourSnap = Object.fromEntries(TOUR_KEYS.map((k) => [k, structuredClone(src[k])]));
   S.tourI = 0;
+  const tourTemplate = S.templates.find(t => t.builtin && t.frame === 'a');
   Object.assign(S, {
-    view: 'edit', projectId: null, templateId: S.templates.find((t) => t.builtin && t.frame === 'a')?.id ?? null, templateName: '블리비 겨울', an: null, inAn: null, sheetInput: null, sheet: null, review: null, acked: new Set<string>(), sel: null, page: 0, onlyIssues: false,
+    view: 'edit', projectId: null, templateId: tourTemplate?.id ?? null, templateName: tourTemplate?.name ?? '', an: null, inAn: null, sheetInput: null, sheet: null, review: null, acked: new Set<string>(), sel: null, page: 0, onlyIssues: false,
     mistakes: { price: true, drop: true, text: true }, tpl: 'a', size: 'ig', tab: 'content', theme: defaultTheme('a'), textSizes: defaultTextSizes('a'), layout: {},
     branch: null, branchId: null, clinic: '', clinicAuto: true, layouts: { ig: [], line: [] }, cv: null, dlg: null, full: null,
   });

@@ -84,7 +84,7 @@ describe('SQLite 저장소', () => {
     expect(store.updateTemplate(made.id, { name: '설명 시험 고침' }).description).toBe('띠가 있는 템플릿'); // 설명을 안 주면 그대로
     expect(store.updateTemplate(made.id, { description: '' }).description).toBe('');
     expect(() => store.updateTemplate(made.id, { description: 'x'.repeat(81) })).toThrow(/80자/);
-    expect(() => store.updateTemplate(base[0].id, { description: '기본은 못 고침' })).toThrow(/기본 템플릿/);
+    expect(store.updateTemplate(base[0].id, { description: '기본 설명 수정' }).description).toBe('기본 설명 수정');
   });
 
   it('템플릿으로 저장하면 작업이 저장한 템플릿을 가리키고, 덮어쓰기는 이름·설명도 바꾼다', () => {
@@ -138,13 +138,14 @@ describe('SQLite 저장소', () => {
     const clinic = store.listClinics()[0];
     const base = store.listTemplates(clinic.id)[0];
     const theme = { ...base.theme, price: '#123456' };
-    store.updateTemplate(base.id, { theme });
+    store.updateTemplate(base.id, { theme, name: '공용 겨울', description: '겨울 행사' });
     store.seed();
     expect(store.getTemplate(base.id).theme.price).toBe('#123456');
-    expect(() => store.updateTemplate(base.id, { name: 'x' })).toThrow(StoreError);
+    expect(store.getTemplate(base.id)).toMatchObject({ name: '공용 겨울', description: '겨울 행사' });
+    expect(store.listTemplates(clinic.id).filter(t => t.builtin)).toHaveLength(3);
     expect(() => store.deleteTemplate(base.id)).toThrow(StoreError);
     const copy = store.copyTemplate(base.id, clinic.id);
-    expect(copy.name).toBe('블리비 겨울 2');
+    expect(copy.name).toBe('공용 겨울 2');
     expect(copy.builtin).toBe(false);
   });
 

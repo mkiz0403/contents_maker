@@ -550,6 +550,9 @@ button.wcard-pv:hover .pv{background:var(--hover)}
 .wcard-m,.wcard-d{font-size:13px;color:var(--ink-2);line-height:1.5;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .wcard-d{display:flex;justify-content:space-between;gap:8px}
 .wcard-d .num{color:var(--ink);font-weight:600;margin-left:auto}
+#works .wcard-d .num{margin-left:0}
+.work-rename{display:flex;align-items:center;gap:4px}
+.work-rename input{flex:1;min-width:0;height:32px;padding:0 8px;border:1px solid var(--rule-3);border-radius:6px;background:#fff;font:inherit}
 .wcard-d .tag{margin-right:auto}
 .wcard-a{display:flex;gap:2px;margin:4px -8px 0}
 .wcard-a .btn.sm{height:28px;padding:0 8px}

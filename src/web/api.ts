@@ -41,7 +41,7 @@ export const api = {
   deleteProject: (id: number) => req<{ ok: true }>('DELETE', `/api/projects/${id}`),
   copyProject: (id: number) => req<Project>('POST', `/api/projects/${id}/copy`),
   saveAsTemplate: (id: number, name: string, description: string, overwriteId?: number) => req<Template>('POST', `/api/projects/${id}/save-as-template`, { name, description, overwriteId }),
-  exportPngs: (id: number) => req<ExportResult>('POST', `/api/projects/${id}/export`, {}),
+  exportPngs: (id: number, pages: string[], allSelected: boolean) => req<ExportResult | null>('POST', `/api/projects/${id}/export`, { pages, allSelected }),
   async upload(file: File, kind: 'background' | 'title', clinicId: number): Promise<string> {
     const fd = new FormData();
     fd.append('file', file); fd.append('kind', kind); fd.append('clinicId', String(clinicId));
