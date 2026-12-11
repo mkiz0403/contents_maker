@@ -379,10 +379,16 @@ test('테마 칸: 주석 위치만 바꿔 장이 다시 나뉘어도, 꽉 채운
 
 test('PNG 저장: 정확한 크기의 파일이 나온다 (IG 1080×1350, LINE 1040×937)', async ({ page }) => {
   await newWork(page, '블리비', '블리비 겨울', 'PNG 시험', '江南駅店 · 강남역점');
-  await sampleToMake(page);
+  const sample = readFileSync(join('public', 'sample', 'velyb.tsv'), 'utf8');
+  const gangnamRow = sample.split('\n')[1];
+  await page.locator('#pasteBox').fill(sample.replaceAll('江南駅店', '弘大店') + '\n' + gangnamRow);
+  await page.locator('#detect input[value="弘大店"]').check();
+  await page.locator('#btnNormalize').click();
+  await expect(page.locator('#gateText')).toContainText('모두 원본과 일치');
+  await page.locator('#btnToMake').click();
   const files = await exportPngs(page, 8);
-  expect(files.map(f => f.name)).toEqual([2, 3, 4, 2, 3, 4, 5, 6].map(n => `강남역점-0${n}.png`));
-  expect(files[0].dir.endsWith('/강남역점')).toBe(true);
+  expect(files.map(f => f.name)).toEqual([2, 3, 4, 2, 3, 4, 5, 6].map(n => `홍대점-0${n}.png`));
+  expect(files[0].dir.endsWith('/홍대점')).toBe(true);
   for (const f of files) expect({ w: f.w, h: f.h }, f.name).toEqual(f.ig ? { w: 1080, h: 1350 } : { w: 1040, h: 937 });
   await expect(toast(page)).toContainText('PNG 8장을 저장했습니다');
   await page.getByLabel('IG 전체 선택').uncheck();
@@ -393,13 +399,13 @@ test('PNG 저장: 정확한 크기의 파일이 나온다 (IG 1080×1350, LINE 1
   await page.getByLabel('LINE 3장', { exact: true }).check();
   await expect(page.locator('#expCount2')).toHaveText('2장');
   await expect(page.locator('#expNote')).toContainText('바로 저장');
-  await expect(page.locator('#exportDlg li:has(input:checked) .exp-f')).toHaveText(['강남역점-02.png', '강남역점-02.png']);
+  await expect(page.locator('#exportDlg li:has(input:checked) .exp-f')).toHaveText(['홍대점-02.png', '홍대점-02.png']);
   await page.locator('#expSave').click();
   await expect(page.locator('#expNote')).toContainText('PNG 2장을 저장했습니다');
   const folder = await page.locator('#expDir').innerText();
-  expect(join(folder, '강남역점')).toBe(files[0].dir);
-  expect(readFileSync(join(folder, '강남역점-02.png'))).toEqual(readFileSync(join(files[0].dir, '강남역점-03.png')));
-  expect(readFileSync(join(folder, '강남역점-02 (2).png'))).toEqual(readFileSync(join(files[0].dir, 'LINE', '강남역점-04.png')));
+  expect(join(folder, '홍대점')).toBe(files[0].dir);
+  expect(readFileSync(join(folder, '홍대점-02.png'))).toEqual(readFileSync(join(files[0].dir, '홍대점-03.png')));
+  expect(readFileSync(join(folder, '홍대점-02 (2).png'))).toEqual(readFileSync(join(files[0].dir, 'LINE', '홍대점-04.png')));
   // 1:1로 보기
   await page.locator('#exportDlg [data-full="ig:0"]').click();
   await expect(page.locator('#fullH')).toContainText('IG 1장');
@@ -407,6 +413,8 @@ test('PNG 저장: 정확한 크기의 파일이 나온다 (IG 1080×1350, LINE 1
   await page.locator('#expCancel').click();
   await expect(page.locator('#exportDlg')).toBeHidden();
   await home(page);
+  await page.reload();
+  await expect(card(page, 'PNG 시험').locator('.wcard-m')).toContainText('홍대점');
   const projectId = await card(page, 'PNG 시험').getAttribute('data-id');
   expect((await page.request.delete(`/api/projects/${projectId}`)).ok()).toBe(true);
 });

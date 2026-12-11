@@ -212,7 +212,7 @@ export function createStore(db: Db) {
       const tpl = getTemplate(templateId);
       if (tpl.clinicId && tpl.clinicId !== clinicId) throw new StoreError('다른 클리닉의 템플릿입니다. 먼저 이 클리닉으로 복사해 주세요', 409);
       if (!name.trim()) throw new StoreError('작업 이름을 넣어 주세요');
-      // 작업의 지점은 만들 때 고른 것이 기준이다(시트 안의 지점 값은 행을 거르는 데만 쓴다)
+      // 새 작업은 생성 화면에서 고른 지점으로 시작한다
       if (branchId != null && getBranch(branchId).clinicId !== clinicId) throw new StoreError('다른 클리닉의 지점입니다', 400);
       const t = now();
       const r = db.prepare('INSERT INTO projects (clinic_id, branch_id, template_id, name, frame, theme_json, text_sizes_json, layout_json, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?)')
@@ -226,6 +226,11 @@ export function createStore(db: Db) {
       const next = { ...cur, ...patch };
       if (!next.name.trim()) throw new StoreError('작업 이름을 넣어 주세요');
       if (next.branchId != null && getBranch(next.branchId).clinicId !== cur.clinicId) throw new StoreError('다른 클리닉의 지점입니다', 400);
+      // 예전 화면이 시트만 보내거나 이전 지점 번호를 함께 보내도 같은 지점을 저장한다.
+      if (next.branchId != null && next.sheet?.branch) {
+        const branch = db.prepare('SELECT id FROM branches WHERE clinic_id = ? AND name_ja = ?').get(cur.clinicId, next.sheet.branch);
+        next.branchId = branch ? Number(branch.id) : null;
+      }
       db.prepare('UPDATE projects SET name = ?, frame = ?, branch_id = ?, sheet_input = ?, sheet_json = ?, theme_json = ?, text_sizes_json = ?, layout_json = ?, updated_at = ? WHERE id = ?').run(
         next.name.trim(), next.frame, next.branchId, next.sheetInput, next.sheet ? JSON.stringify(sheetSchema.parse(next.sheet)) : null,
         JSON.stringify(themeSchema.parse(next.theme)), JSON.stringify(cleanTextSizes(next.textSizes, next.frame)), JSON.stringify(layoutSchema.parse(next.layout)), now(), id);

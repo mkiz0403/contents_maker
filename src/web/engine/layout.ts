@@ -99,7 +99,7 @@ export function layoutSheet(sheet: PriceSheet, theme: Theme, ts: TextSizes, fram
   // 당긴 카드·직접 배치·꽉 채우기는 틀·크기마다 따로 저장한다: layout.pulls = { 'a:ig': ['c3'], 'b:line': ['c5_i9'] }
   const key: LayoutKey = `${frame}:${size}`;
   const pulls = new Set([...(layout.pulls?.[key] || []), ...(opts.extraPull ? [opts.extraPull] : [])]);
-  const padY = frame === 'c' ? 10 : 14;
+  const padY = t.itemPadding ?? (frame === 'c' ? 10 : 14);
   // 1) 항목 자연 높이 재기. 전체 폭 섹션(C)은 반쪽 폭으로 잰다
   const widthOf = (c: { span?: string }) => (frame === 'c' && c.span === 'full' ? (fullW - 1) / 2 : colW);
   root.innerHTML = `<div class="pc pc-${frame} pc-${size}" style="${canvasVars(theme, ts, frame, size)};height:auto">`

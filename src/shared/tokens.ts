@@ -4,7 +4,7 @@ import type { FontKey, Frame, SizeKey, TextField, TextSizes } from './types.ts';
 export interface FrameTokens {
   w: number; h: number; x: number; bottom: number;
   gap: number; gapMax: number; header: number;
-  itemMin: number; itemMax: number; noteW: number;
+  itemPadding?: number; itemMin: number; itemMax: number; noteW: number;
 }
 export const SIZES: Record<SizeKey, { label: string; w: number; h: number }> = {
   ig: { label: 'IG', w: 1080, h: 1350 },
@@ -13,11 +13,11 @@ export const SIZES: Record<SizeKey, { label: string; w: number; h: number }> = {
 export const TOKENS: Record<Frame, Record<SizeKey, FrameTokens>> = {
   a: {
     ig: { w: 1080, h: 1350, x: 48, bottom: 40, gap: 20, gapMax: 34, header: 66, itemMin: 104, itemMax: 150, noteW: 690 },
-    line: { w: 1040, h: 937, x: 32, bottom: 22, gap: 18, gapMax: 28, header: 64, itemMin: 104, itemMax: 140, noteW: 960 },
+    line: { w: 1040, h: 937, x: 32, bottom: 22, gap: 18, gapMax: 28, header: 64, itemPadding: 20, itemMin: 0, itemMax: 0, noteW: 960 },
   },
   b: {
     ig: { w: 1080, h: 1350, x: 48, bottom: 40, gap: 20, gapMax: 28, header: 0, itemMin: 136, itemMax: 172, noteW: 900 },
-    line: { w: 1040, h: 937, x: 32, bottom: 22, gap: 20, gapMax: 28, header: 0, itemMin: 124, itemMax: 150, noteW: 960 },
+    line: { w: 1040, h: 937, x: 32, bottom: 22, gap: 20, gapMax: 28, header: 0, itemPadding: 20, itemMin: 0, itemMax: 0, noteW: 960 },
   },
   // C: 2열. x = 좌우 여백, gap = 섹션 사이, colGap은 아래 C_TOKENS. LINE은 참고 이미지가 없어 IG 값을 줄여 둔 임시값(SPEC Q16)
   c: {

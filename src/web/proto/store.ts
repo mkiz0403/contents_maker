@@ -49,7 +49,7 @@ export const S = {
   projectId: null as number | null, templateId: null as number | null, templateName: '',
   step: 1 as Step, input: '', inAn: null as AnalysisResult | null, // 붙여넣기 칸과 그 읽은 내용
   an: null as Analysis | null, sheetInput: null as string | null, // 지금 표(sheet)를 정리한 원본
-  branch: null as string | null, branchId: null as number | null, clinic: '', clinicAuto: true, sheet: null as PriceSheet | null,
+  pickedBranch: null as string | null, branch: null as string | null, branchId: null as number | null, clinic: '', clinicAuto: true, sheet: null as PriceSheet | null,
   mistakes: NO_MISTAKES(), review: null as Review | null, onlyIssues: false, acked: new Set<string>(),
   tpl: 'a' as Frame, size: 'ig' as SizeKey, page: 0, sel: null as string | null, tab: 'content' as Tab,
   theme: defaultTheme('a'), textSizes: defaultTextSizes('a'), layout: {} as Layout,
@@ -156,7 +156,7 @@ function resetWork() {
   const t = defaultTemplate();
   Object.assign(S, {
     projectId: null, templateId: t?.id ?? null, templateName: t?.name ?? '',
-    step: 1, input: '', inAn: null, an: null, sheetInput: null, branch: null, branchId: null, clinic: '', clinicAuto: true, sheet: null,
+    step: 1, input: '', inAn: null, an: null, sheetInput: null, pickedBranch: null, branch: null, branchId: null, clinic: '', clinicAuto: true, sheet: null,
     mistakes: NO_MISTAKES(), review: null, onlyIssues: false, acked: new Set<string>(),
     tpl: t?.frame ?? 'a', size: 'ig', page: 0, sel: null, tab: 'content',
     theme: structuredClone(t?.theme ?? defaultTheme('a')), textSizes: structuredClone(t?.textSizes ?? defaultTextSizes('a')), layout: {},
@@ -187,7 +187,7 @@ function adopt(p: Project) {
   Object.assign(S, {
     projectId: p.id, templateId: p.templateId, templateName: S.templates.find((t) => t.id === p.templateId)?.name ?? '',
     input: p.sheetInput ?? '', inAn: an, an: an?.ok ? an : null, sheetInput: p.sheetInput,
-    branch: p.sheet?.branch ?? (an?.ok ? an.branches[0] ?? null : null), branchId: p.branchId, clinic: p.name, clinicAuto: false, sheet: p.sheet,
+    pickedBranch: null, branch: p.sheet?.branch ?? (an?.ok ? an.branches[0] ?? null : null), branchId: p.branchId, clinic: p.name, clinicAuto: false, sheet: p.sheet,
     mistakes: NO_MISTAKES(), review: null, onlyIssues: false, acked: new Set<string>(),
     tpl: p.frame, size: 'ig', page: 0, sel: null, tab: 'content',
     theme: p.theme, textSizes: p.textSizes, layout: p.layout, layouts: { ig: [], line: [] }, cv: null, saveState: 'saved',
@@ -454,9 +454,10 @@ const autoName = () => {
 };
 export function onInput(text: string) {
   S.input = text;
-  if (!text.trim()) { S.inAn = null; emit(); return; }
+  if (!text.trim()) { S.pickedBranch = null; S.inAn = null; emit(); return; }
   const an = analyzeSheet(parseSheet(text));
   S.inAn = an;
+  if (!an.ok || !an.branches.includes(S.pickedBranch ?? '')) S.pickedBranch = null;
   if (an.ok) {
     // 작업을 만들 때 고른 지점이 시트에도 있으면 그 지점을 먼저 고른다
     const mine = branchOf(S.branchId)?.nameJa;
@@ -466,7 +467,7 @@ export function onInput(text: string) {
   emit();
 }
 export function pickBranch(b: string) {
-  S.branch = b;
+  S.branch = b; S.pickedBranch = b;
   if (S.clinicAuto) S.clinic = autoName();
   emit();
   after(() => document.querySelector<HTMLInputElement>(`#detect input[name=branch][value="${CSS.escape(b)}"]`)?.focus());
@@ -495,10 +496,17 @@ function normalize(an: Analysis, branch: string | null): PriceSheet {
   applyMistakes(sheet, S.mistakes);
   return sheet;
 }
-/** 정리 → 가격 대조 → 2단계. 서버 일(작업 만들기·지점 등록)은 normalizeNow가 먼저 끝낸다. */
+/** 시트와 작업 지점을 같은 자동 저장 요청에 담는다. */
 function doNormalize() {
   if (!S.inAn?.ok) return;
   S.an = S.inAn; S.sheetInput = S.input;
+  if (!inTour() && S.branch && (S.branchId != null || S.pickedBranch === S.branch)) {
+    const branchId = S.branches.find((b) => b.nameJa === S.branch)?.id ?? null;
+    if (S.branchId !== branchId) {
+      S.branchId = branchId;
+      markDirty('branchId');
+    }
+  }
   S.sheet = normalize(S.an, S.branch);
   S.layout = {}; // 다시 정리하면 항목 id가 바뀌므로 직접 배치·당기기·꽉 채우기도 처음으로
   S.acked = new Set(); S.page = 0; S.sel = null;
@@ -506,7 +514,7 @@ function doNormalize() {
   markDirty('name', 'sheetInput', 'sheet', 'layout');
   goStep(2);
 }
-/** 정리 → 가격 대조 → 2단계. 작업의 지점은 만들 때 고른 것이 기준이고, 시트의 지점 값은 행을 거르는 데만 쓴다. */
+/** 정리 → 가격 대조 → 2단계. 등록 지점은 현재 클리닉의 시트 지점명으로 찾는다. */
 export function normalizeNow() {
   if (S.normalizing || !S.inAn?.ok) return;
   S.normalizing = true;
@@ -1047,7 +1055,7 @@ function tourShow(i: number) {
   });
 }
 // 둘러보기는 사용자 작업의 사본을 떠 두고 견본으로 돌린 뒤, 끝나면 그대로 되돌린다
-const TOUR_KEYS = ['view', 'dlg', 'projectId', 'templateId', 'templateName', 'step', 'input', 'inAn', 'an', 'sheetInput', 'branch', 'branchId', 'clinic', 'clinicAuto', 'sheet', 'mistakes', 'review', 'onlyIssues', 'acked', 'tpl', 'size', 'page', 'sel', 'tab', 'theme', 'textSizes', 'layout', 'saveState'] as const;
+const TOUR_KEYS = ['view', 'dlg', 'projectId', 'templateId', 'templateName', 'step', 'input', 'inAn', 'an', 'sheetInput', 'pickedBranch', 'branch', 'branchId', 'clinic', 'clinicAuto', 'sheet', 'mistakes', 'review', 'onlyIssues', 'acked', 'tpl', 'size', 'page', 'sel', 'tab', 'theme', 'textSizes', 'layout', 'saveState'] as const;
 let tourSnap: Record<string, unknown> | null = null;
 let tourStarting = false;
 export async function tourStart() {
@@ -1065,7 +1073,7 @@ export async function tourStart() {
   Object.assign(S, {
     view: 'edit', projectId: null, templateId: tourTemplate?.id ?? null, templateName: tourTemplate?.name ?? '', an: null, inAn: null, sheetInput: null, sheet: null, review: null, acked: new Set<string>(), sel: null, page: 0, onlyIssues: false,
     mistakes: { price: true, drop: true, text: true }, tpl: 'a', size: 'ig', tab: 'content', theme: defaultTheme('a'), textSizes: defaultTextSizes('a'), layout: {},
-    branch: null, branchId: null, clinic: '', clinicAuto: true, layouts: { ig: [], line: [] }, cv: null, dlg: null, full: null,
+    pickedBranch: null, branch: null, branchId: null, clinic: '', clinicAuto: true, layouts: { ig: [], line: [] }, cv: null, dlg: null, full: null,
   });
   onInput(SAMPLE);
   goStep(1);

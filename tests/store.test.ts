@@ -29,6 +29,26 @@ describe('SQLite 저장소', () => {
     expect(tables).toEqual(['assets', 'branches', 'clinics', 'projects', 'templates']);
   });
 
+  it('홍대 작업에서 명동 시트를 저장하면 목록·다시 열기·복사에 명동 지점이 쓰인다', () => {
+    const { store, db, file } = fresh();
+    const clinic = store.listClinics()[0];
+    const [, myeongdong, hongdae] = store.listBranches(clinic.id);
+    const p = store.createProject(clinic.id, store.listTemplates(clinic.id)[0].id, '12월 가격표', hongdae.id);
+    const sheet = { clinic: clinic.name, branch: myeongdong.nameJa, priceColumn: null, footnotes: [], categories: [] };
+    expect(store.updateProject(p.id, { sheet }).branchId).toBe(myeongdong.id);
+
+    // 이전 버전에서 홍대점에 연결한 명동 시트도 다시 열면 바로잡는다.
+    db.prepare('UPDATE projects SET branch_id = ? WHERE id = ?').run(hongdae.id, p.id);
+    db.exec('PRAGMA user_version = 3');
+    db.close();
+    const reopened = openDb(file);
+    const current = createStore(reopened);
+    expect(current.listProjects(clinic.id)[0].branchId).toBe(myeongdong.id);
+    expect(current.getProject(p.id).sheet).toEqual(sheet);
+    expect(current.copyProject(p.id).branchId).toBe(myeongdong.id);
+    reopened.close();
+  });
+
   it('다시 열어도 자료가 남는다', () => {
     const { file, store, db } = fresh();
     const c = store.createClinic('새 클리닉', null);
@@ -371,7 +391,7 @@ describe('지점별 작업 · 템플릿 종류 (2026-12-10)', () => {
     expect(() => db.prepare('SELECT kind FROM templates').all()).toThrow();
     db.close();
     db = openDb(file, real);
-    expect((db.prepare('PRAGMA user_version').get() as { user_version: number }).user_version).toBe(3);
+    expect((db.prepare('PRAGMA user_version').get() as { user_version: number }).user_version).toBe(4);
     const store = createStore(db);
     const old = store.listTemplates(store.listClinics()[0].id).find((t) => t.name === '옛 템플릿');
     expect(old?.kind).toBe('menu');
@@ -398,7 +418,7 @@ describe('지점별 작업 · 템플릿 종류 (2026-12-10)', () => {
     expect(() => db.prepare('SELECT description FROM templates').all()).toThrow();
     db.close();
     db = openDb(file, real);
-    expect((db.prepare('PRAGMA user_version').get() as { user_version: number }).user_version).toBe(3);
+    expect((db.prepare('PRAGMA user_version').get() as { user_version: number }).user_version).toBe(4);
     const store = createStore(db);
     expect(store.listTemplates(cid).map((t) => `${t.name}:${t.description}`)).toEqual(['옛 A:카테고리 띠가 있는 템플릿', '옛 B:항목마다 카드가 있는 템플릿', '옛 C:2단 리스트 템플릿']);
     expect(readdirSync(join(dir, 'backup')).some((f) => /^app-v2-\d+\.db$/.test(f))).toBe(true);
