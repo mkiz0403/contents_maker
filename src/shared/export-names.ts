@@ -18,6 +18,6 @@ export function exportBranchName(branch: Branch | null) {
   return exportPathPart(branch?.nameKo || branch?.nameJa || '', '지점 없음');
 }
 
-export function exportPageName(branch: Branch | null, selectedPageNumber: number) {
-  return `${exportBranchName(branch)}-${String(selectedPageNumber + 1).padStart(2, '0')}.png`;
+export function exportPageName(branch: Branch | null, pageNumber: number) {
+  return `${exportBranchName(branch)}-${String(pageNumber + 1).padStart(2, '0')}.png`;
 }

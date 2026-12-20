@@ -5,6 +5,7 @@ import { SIZES, sizesFor } from '../../shared/tokens.ts';
 import { pageHtml } from '../engine/render.ts';
 import { Ic } from './Icons.tsx';
 import { exportPageName, exportBranchName } from '../../shared/export-names.ts';
+import { CoverPage } from '../components/CoverPage.tsx';
 import { ThemePane, Thumb } from './Make.tsx';
 import { TemplatePreview } from './Preview.tsx';
 import { S, addBranch, addClinic, askConfirm, branchOf, clinicOf, closeDlg, closeFull, createWork, curTemplate, defaultTemplate, doExport, openFull, removeClinic, renameTemplate, runConfirm, saveDesign, setSize, saveTemplate, updateClinic } from './store.ts';
@@ -51,7 +52,7 @@ export function Dialogs() {
 
 // ===== PNG 저장: 파일 목록 · 작은 그림 · 1:1 보기. 「저장」을 누르면 서버가 같은 화면을 찍어 PNG로 만든다 =====
 function ExportBody() {
-  const groups = sizesFor(S.tpl).map((sz) => ({ sz, pages: S.layouts[sz] }));
+  const groups = sizesFor(S.tpl).map((sz) => ({ sz, pages: S.layout.cover?.[sz] ? [null, ...S.layouts[sz]] : S.layouts[sz] }));
   const [excluded, setExcluded] = useState(new Set<string>());
   const keysFor = (size: string, length: number) => Array.from({ length }, (_, i) => `${size}:${i + 1}`);
   const selected = groups.flatMap(g => keysFor(g.sz, g.pages.length)).filter(key => !excluded.has(key));
@@ -63,7 +64,7 @@ function ExportBody() {
       return next;
     });
   };
-  const warns = groups.flatMap((g) => g.pages.flatMap((p) => p.warns));
+  const warns = groups.flatMap((g) => g.pages.flatMap((p) => p?.warns ?? []));
   const total = groups.reduce((a, g) => a + g.pages.length, 0);
   const allSelected = selected.length === total;
   const res = S.exportRes, busy = S.exporting, blocked = !!S.review?.blocks.length;
@@ -83,12 +84,12 @@ function ExportBody() {
               ref={el => { if (el) el.indeterminate = count > 0 && count < keys.length; }}
               onChange={e => toggle(keys, e.target.checked)} /> {sz.label} 전체 선택</label> <span className="muted num">{sz.w} × {sz.h} px · {g.pages.length}장</span></h3>
               <ol className="exp-list">{g.pages.map((p, i) => {
+                const pageIndex = i - Number(!!S.layout.cover?.[g.sz]);
                 const f = made.get(keys[i]);
-                const number = selectedKeys.indexOf(keys[i]) + 1;
                 return (
-                  <li key={i}><label><input type="checkbox" disabled={busy} checked={!excluded.has(keys[i])} onChange={e => toggle([keys[i]], e.target.checked)} /> {sz.label} {i + 1}장</label><Thumb size={g.sz} page={p} tw={150} />
-                    <span className="exp-f num">{f?.file ?? (number ? exportPageName(branchOf(S.branchId), number) : '선택 안 됨')}{f?.url && <a href={f.url} download={f.file}>내려받기</a>}</span>
-                    <button type="button" className="btn sm" data-full={`${g.sz}:${i}`} onClick={() => openFull(g.sz, i)}><Ic name="scan" />1:1로 보기</button></li>
+                  <li key={i}><label><input type="checkbox" disabled={busy} checked={!excluded.has(keys[i])} onChange={e => toggle([keys[i]], e.target.checked)} /> {sz.label} {p ? `${pageIndex + 1}장` : '표지'}</label>{p ? <Thumb size={g.sz} page={p} tw={150} /> : <CoverPage size={g.sz} cover={S.layout.cover} branch={S.sheet?.branch} width={150} />}
+                    <span className="exp-f num">{f?.file ?? (!excluded.has(keys[i]) ? exportPageName(branchOf(S.branchId), pageIndex + 1) : '선택 안 됨')}{f?.url && <a href={f.url} download={f.file}>내려받기</a>}</span>
+                    <button type="button" className="btn sm" data-full={`${g.sz}:${i}`} onClick={() => openFull(g.sz, pageIndex)}><Ic name="scan" />1:1로 보기</button></li>
                 );
               })}</ol>
             </section>
@@ -109,11 +110,11 @@ function ExportBody() {
 }
 function FullBody() {
   const f = S.full!, p = S.layouts[f.sz][f.i];
-  if (!p) return null;
+  if (!p && f.i !== -1) return null;
   return (
     <>
-      <header className="dlg-h"><h2 id="fullH">{SIZES[f.sz].label} {f.i + 1}장 <span className="muted num">{SIZES[f.sz].w} × {SIZES[f.sz].h} px · 100%</span></h2><CloseBtn id="fullClose" onClick={closeFull} /></header>
-      <div className="dlg-b full-b" id="fullBody" dangerouslySetInnerHTML={{ __html: pageHtml(S.theme, S.textSizes, S.tpl, f.sz, p, {}) }} />
+      <header className="dlg-h"><h2 id="fullH">{SIZES[f.sz].label} {p ? `${f.i + 1}장` : '표지'} <span className="muted num">{SIZES[f.sz].w} × {SIZES[f.sz].h} px · 100%</span></h2><CloseBtn id="fullClose" onClick={closeFull} /></header>
+      {p ? <div className="dlg-b full-b" id="fullBody" dangerouslySetInnerHTML={{ __html: pageHtml(S.theme, S.textSizes, S.tpl, f.sz, p, {}) }} /> : <div className="dlg-b full-b" id="fullBody"><CoverPage size={f.sz} cover={S.layout.cover} branch={S.sheet?.branch} /></div>}
     </>
   );
 }

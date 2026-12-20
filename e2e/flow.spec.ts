@@ -399,13 +399,13 @@ test('PNG 저장: 정확한 크기의 파일이 나온다 (IG 1080×1350, LINE 1
   await page.getByLabel('LINE 3장', { exact: true }).check();
   await expect(page.locator('#expCount2')).toHaveText('2장');
   await expect(page.locator('#expNote')).toContainText('바로 저장');
-  await expect(page.locator('#exportDlg li:has(input:checked) .exp-f')).toHaveText(['홍대점-02.png', '홍대점-02.png']);
+  await expect(page.locator('#exportDlg li:has(input:checked) .exp-f')).toHaveText(['홍대점-03.png', '홍대점-04.png']);
   await page.locator('#expSave').click();
   await expect(page.locator('#expNote')).toContainText('PNG 2장을 저장했습니다');
   const folder = await page.locator('#expDir').innerText();
   expect(join(folder, '홍대점')).toBe(files[0].dir);
-  expect(readFileSync(join(folder, '홍대점-02.png'))).toEqual(readFileSync(join(files[0].dir, '홍대점-03.png')));
-  expect(readFileSync(join(folder, '홍대점-02 (2).png'))).toEqual(readFileSync(join(files[0].dir, 'LINE', '홍대점-04.png')));
+  expect(readFileSync(join(folder, '홍대점-03.png'))).toEqual(readFileSync(join(files[0].dir, '홍대점-03.png')));
+  expect(readFileSync(join(folder, '홍대점-04.png'))).toEqual(readFileSync(join(files[0].dir, 'LINE', '홍대점-04.png')));
   // 1:1로 보기
   await page.locator('#exportDlg [data-full="ig:0"]').click();
   await expect(page.locator('#fullH')).toContainText('IG 1장');
@@ -1094,4 +1094,50 @@ test('글자별 글꼴: 시술명을 Montserrat으로 바꿔도 PNG 화면이 �
     }
     return out;
   }, { timeout: 15_000 }).toEqual(rendered);
+});
+
+test('IG 표지 배경과 공통 로고 설정이 작업에 저장되고 PNG 첫 장에 들어간다', async ({ page }) => {
+  const name = '표지 확인';
+  await newWork(page, '블리비', '블리비 겨울', name, '江南駅店 · 강남역점');
+  await sampleToMake(page);
+  await page.getByRole('button', { name: '표지', exact: true }).click();
+  await page.getByLabel('표지 배경 이미지').setInputFiles('public/defaults/bg-velyb-winter.png');
+  await expect(page.getByRole('button', { name: '표지 배경 삭제' })).toBeVisible();
+  await page.getByLabel('로고 외곽선 두께').fill('3');
+  await page.getByLabel('로고 색', { exact: true }).fill('#00ff44');
+  await saved(page);
+  await reopen(page, name);
+  await page.getByRole('button', { name: '표지', exact: true }).click();
+  await expect(page.getByLabel('로고 외곽선 두께')).toHaveValue('3');
+  await expect(page.locator('#stage svg text')).toHaveText('江南駅店');
+  await page.locator('[data-size="line"]').first().click();
+  await page.getByRole('button', { name: '표지', exact: true }).click();
+  await expect(page.getByLabel('로고 외곽선 두께')).toHaveValue('3');
+  await expect(page.getByRole('button', { name: '표지 배경 삭제' })).toHaveCount(0);
+  await page.getByLabel('표지 배경 이미지').setInputFiles('public/defaults/bg-thecell.png');
+  await expect(page.getByRole('button', { name: '표지 배경 삭제' })).toBeVisible();
+  const files = await exportPngs(page, 10);
+  expect(files[4]).toMatchObject({ name: '강남역점-01.png', w: 1040, h: 937 });
+  const firstCover = await page.locator('#exportDlg .exp-f a').first().getAttribute('href');
+  const logoPixels = await page.evaluate(async url => {
+    const image = new Image();
+    image.src = url!;
+    await image.decode();
+    const canvas = document.createElement('canvas');
+    const ctx = canvas.getContext('2d')!;
+    ctx.drawImage(image, 0, 0);
+    const { data } = ctx.getImageData(40, 30, 202, 80);
+    let green = 0;
+    for (let i = 0; i < data.length; i += 4) if (data[i] === 0 && data[i + 1] === 255 && data[i + 2] === 68) green++;
+    return green;
+  }, firstCover);
+  expect(logoPixels).toBeGreaterThan(1500);
+  expect(files[0]).toMatchObject({ name: '강남역점-01.png', w: 1080, h: 1350 });
+  await page.getByLabel('IG 전체 선택').uncheck();
+  await page.getByLabel('LINE 전체 선택').uncheck();
+  await page.getByLabel('IG 3장', { exact: true }).check();
+  const chosen = page.locator('#exportDlg li:has(input:checked) .exp-f');
+  await expect(chosen).toHaveText('강남역점-04.png');
+  await page.locator('#expSave').click();
+  await expect(chosen.locator('a')).toHaveAttribute('download', '강남역점-04.png');
 });

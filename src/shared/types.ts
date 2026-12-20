@@ -57,7 +57,13 @@ export interface Theme {
 
 // 직접 배치·꽉 채우기·당기기·페이지별 주석. 화면 시안처럼 틀·크기마다 따로 가진다: 'a:ig', 'b:line' …
 export type LayoutKey = `${Frame}:${SizeKey}`;
+export interface Cover {
+  ig?: string | null; line?: string | null;
+  logoColor?: string; strokeColor?: string; strokeWidth?: number;
+  textColor?: string; fontSize?: number;
+}
 export interface Layout {
+  cover?: Cover;
   place?: Partial<Record<LayoutKey, string[][]>>;
   fill?: Partial<Record<LayoutKey, string[]>>;
   pulls?: Partial<Record<LayoutKey, string[]>>;

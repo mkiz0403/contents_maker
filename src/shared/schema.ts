@@ -60,6 +60,14 @@ const LAYOUT_KEYS = ['a:ig', 'a:line', 'b:ig', 'b:line', 'c:ig', 'c:line'] as co
 const perKey = <T extends z.ZodTypeAny>(t: T, extra: readonly string[] = []) =>
   z.strictObject(Object.fromEntries([...LAYOUT_KEYS, ...extra].map((k) => [k, t.optional()])) as Record<string, z.ZodOptional<T>>);
 const makeLayout = (extra: readonly string[] = []) => z.strictObject({
+  cover: z.strictObject({
+    ig: srcStrict.optional(), line: srcStrict.optional(),
+    logoColor: z.string().regex(/^#[0-9a-f]{6}$/i).optional(),
+    strokeColor: z.string().regex(/^#[0-9a-f]{6}$/i).optional(),
+    textColor: z.string().regex(/^#[0-9a-f]{6}$/i).optional(),
+    strokeWidth: z.number().int().min(0).max(12).optional(),
+    fontSize: z.number().int().min(16).max(96).optional(),
+  }).optional(),
   place: perKey(z.array(z.array(z.string())), extra).optional(),
   fill: perKey(z.array(z.string()), extra).optional(),
   pulls: perKey(z.array(z.string()), extra).optional(),

@@ -623,3 +623,7 @@ dialog.dlg-m{width:min(880px,calc(100vw - 32px))}
 .design-body{display:grid;grid-template-columns:220px minmax(0,1fr);gap:24px}
 .design-body aside{position:sticky;top:0;align-self:start}
 @media(max-width:700px){.design-body{grid-template-columns:1fr}.design-body aside{position:static}}
+
+.cover-pane { display: grid; align-content: start; gap: 16px; }
+.cover-pane label { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; }
+.cover-pane input[type=file] { max-width: 100%; }

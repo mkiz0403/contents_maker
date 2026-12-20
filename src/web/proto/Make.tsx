@@ -1,3 +1,5 @@
+import { CoverPage, coverDefaults } from '../components/CoverPage.tsx';
+import { editCover, uploadCover } from './store.ts';
 import { TOKENS } from '../../shared/tokens.ts';
 // 3단계 「만들기」: 페이지 목록 · 미리보기 · 내용/테마 칸. 화면 시안의 #step3와 같은 DOM·클래스·id를 쓴다.
 import { Fragment, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
@@ -48,7 +50,7 @@ export function Step3() {
         <div className="grp"><h2 id="hSize">크기</h2><div className="seg2" role="group" aria-labelledby="hSize">
           {(['ig', 'line'] as SizeKey[]).map((s) => {
             const off = isC && s === 'line';
-            return <button key={s} type="button" data-size={s} aria-pressed={S.size === s} disabled={off} title={off ? '틀 C는 아직 IG 크기만 만듭니다' : undefined} onClick={() => setSize(s)}><b>{SIZES[s].label}</b><small className="num">{off || !S.layouts.ig.length ? '–' : `${S.layouts[s].length}장`}</small></button>;
+            return <button key={s} type="button" data-size={s} aria-pressed={S.size === s} disabled={off} title={off ? '틀 C는 아직 IG 크기만 만듭니다' : undefined} onClick={() => setSize(s)}><b>{SIZES[s].label}</b><small className="num">{off || !S.layouts.ig.length ? '–' : `${S.layouts[s].length + Number(!!S.layout.cover?.[s])}장`}</small></button>;
           })}
         </div></div>
         <TemplateCard />
@@ -57,6 +59,7 @@ export function Step3() {
       </nav>
       <Stage />
       <section className="panel" aria-label="편집">
+        {S.page === -1 ? <CoverPane /> : <>
         <div className="tabs" role="tablist" aria-label="편집 종류" onKeyDown={(e) => {
           if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') { const t = S.tab === 'content' ? 'theme' : 'content'; setTab(t); after(() => document.querySelector<HTMLElement>(`[role=tab][data-tab=${t}]`)?.focus()); }
         }}>
@@ -71,6 +74,7 @@ export function Step3() {
         <div className="pane" id="paneTheme" role="tabpanel" aria-labelledby="tabTheme" hidden={S.tab !== 'theme'}>
           {S.step === 3 && S.tab === 'theme' && <ThemePane />}
         </div>
+        </>}
       </section>
     </main>
   );
@@ -107,9 +111,26 @@ function WarnSum() {
   return <p className="warn-sum" id="warnSum" aria-live="polite">{S.layouts.ig.length > 0 && (w ? <span className="warn-t"><Ic name="alert" />넘침 경고 {w}건</span> : <span className="muted"><Ic name="check" />넘친 글자 없음</span>)}</p>;
 }
 
+function CoverPane() {
+  const cover = { ...coverDefaults, ...S.layout.cover };
+  return <div className="pane cover-pane"><h2>{SIZES[S.size].label} 표지</h2>
+    <label>표지 배경 이미지<input type="file" accept="image/png,image/jpeg,image/webp"
+      onChange={e => { void uploadCover(e.target.files?.[0]); e.target.value = ''; }} /></label>
+    {cover[S.size] ? <button className="btn sm" onClick={() => editCover({ [S.size]: null })}>표지 배경 삭제</button>
+      : <p>배경을 올리면 PNG 첫 장에 표지가 포함됩니다.</p>}
+    {([['logoColor', '로고 색'], ['strokeColor', '로고 외곽선 색'], ['textColor', '지점명 색']] as const).map(([field, label]) =>
+      <label key={field}>{label}<input type="color" value={cover[field]} onChange={e => editCover({ [field]: e.target.value })} /></label>)}
+    {([['strokeWidth', '로고 외곽선 두께', 0, 12], ['fontSize', '지점명 글자 크기', 16, 96]] as const).map(([field, label, min, max]) =>
+      <label key={field}>{label}<input type="range" min={min} max={max} value={cover[field]} onChange={e => editCover({ [field]: Number(e.target.value) })} /><output>{cover[field]} px</output></label>)}
+  </div>;
+}
 function Strip() {
   const pages = S.layouts[S.size];
   return (
+    <>
+      <button aria-label="표지" type="button" className={'pg' + (S.page === -1 ? ' cur' : '')} aria-current={S.page === -1 ? 'page' : undefined} onClick={() => goPage(-1)}>
+        <span className="pg-n">표지</span><CoverPage size={S.size} cover={S.layout.cover} branch={S.sheet?.branch} width={64} /><span className="pg-meta">{S.layout.cover?.[S.size] ? 'PNG에 포함' : '배경 추가'}</span>
+      </button>
     <ol className="pages" id="strip">
       {pages.map((p, i) => {
         const forced = forcedStart(p);
@@ -124,7 +145,7 @@ function Strip() {
         );
       })}
       <li className="pg-new-li"><div className="pg-new" data-page={pages.length} aria-hidden="true"><Ic name="plus" />여기에 놓으면 새 페이지</div></li>
-    </ol>
+    </ol></>
   );
 }
 
@@ -152,21 +173,22 @@ function Stage() {
     <section className="well" id="well" aria-label="미리보기">
       <div className="stage-wrap" id="stageWrap" ref={wrap}>
         <div className="stage" id="stage" style={{ width: Math.round(sz.w * s), height: Math.round(sz.h * s) }}>
-          <div id="stagePage" style={{ transform: `scale(${s})`, ['--sel' as string]: (2.5 / s).toFixed(2) + 'px' }}
+          {S.page === -1 ? <div style={{ transform: `scale(${s})`, transformOrigin: 'top left' }}>
+            <CoverPage size={S.size} cover={S.layout.cover} branch={S.sheet?.branch} /></div> : <div id="stagePage" style={{ transform: `scale(${s})`, ['--sel' as string]: (2.5 / s).toFixed(2) + 'px' }}
             onClick={(e) => { const it = (e.target as HTMLElement).closest<HTMLElement>('[data-item]'); if (it?.dataset.item) selectItem(it.dataset.item, true); }}
-            dangerouslySetInnerHTML={{ __html: p ? pageHtml(S.theme, S.textSizes, S.tpl, S.size, p, { selected: S.sel, drag: !isC }) : '' }} />
+            dangerouslySetInnerHTML={{ __html: p ? pageHtml(S.theme, S.textSizes, S.tpl, S.size, p, { selected: S.sel, drag: !isC }) : '' }} />}
         </div>
       </div>
       <div className="cap">
         <span className="cap-l" />
-        <button type="button" className="icb" id="pgPrev" aria-label="이전 페이지" disabled={S.page === 0} onClick={() => goPage(S.page - 1)}><Ic name="left" /></button>
-        <span className="num" id="stageDim">{p ? `${pad(S.page + 1)} / ${pad(pages.length)} · ${sz.w} × ${sz.h} px` : ''}</span>
+        <button type="button" className="icb" id="pgPrev" aria-label="이전 페이지" disabled={S.page === -1} onClick={() => goPage(S.page - 1)}><Ic name="left" /></button>
+        <span className="num" id="stageDim">{S.page === -1 ? `표지 · ${sz.w} × ${sz.h} px` : p ? `${pad(S.page + 1)} / ${pad(pages.length)} · ${sz.w} × ${sz.h} px` : ''}</span>
         <button type="button" className="icb" id="pgNext" aria-label="다음 페이지" disabled={S.page >= pages.length - 1} onClick={() => goPage(S.page + 1)}><Ic name="right" /></button>
         <span className="cap-s">보기 <span className="num" id="stageScale">{Math.round(s * 100)}%</span></span>
-        <button type="button" className="btn sm ghost fill-btn" id="btnFill" aria-pressed={!!p?.fillOn} disabled={isC}
+        <button type="button" className="btn sm ghost fill-btn" id="btnFill" aria-pressed={!!p?.fillOn} disabled={isC || !p}
           title={isC ? C_NOTE : p?.fillOn ? '이 페이지의 꽉 채우기를 끕니다' : '남는 자리가 없게 이 페이지 카드를 키우고 높이를 늘립니다(넘치면 줄입니다)'} onClick={() => toggleFill(S.page)}><span className="fill-dot" aria-hidden="true" />꽉 채우기</button>
         <span className="num cap-card" id="stageCard">{p && p.scale !== 1 ? `카드 ${pct(p.scale)}%` : ''}</span>
-        <span className="cap-hint">{isC ? C_NOTE : '카드를 끌어 왼쪽 페이지에 놓으면 옮겨집니다'}</span>
+        <span className="cap-hint">{S.page === -1 ? '' : isC ? C_NOTE : '카드를 끌어 왼쪽 페이지에 놓으면 옮겨집니다'}</span>
       </div>
     </section>
   );

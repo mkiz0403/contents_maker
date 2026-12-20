@@ -508,7 +508,7 @@ function doNormalize() {
     }
   }
   S.sheet = normalize(S.an, S.branch);
-  S.layout = {}; // 다시 정리하면 항목 id가 바뀌므로 직접 배치·당기기·꽉 채우기도 처음으로
+  S.layout = S.layout.cover ? { cover: S.layout.cover } : {}; // 다시 정리하면 항목 id가 바뀌므로 직접 배치·당기기·꽉 채우기도 처음으로
   S.acked = new Set(); S.page = 0; S.sel = null;
   S.review = verify(S.sheet, S.an, S.sheet.branch);
   markDirty('name', 'sheetInput', 'sheet', 'layout');
@@ -537,7 +537,7 @@ export function setOnlyIssues(on: boolean) { S.onlyIssues = on; emit(); }
 export function renormalize(quiet?: boolean) {
   if (!S.an || !S.sheet) return;
   S.sheet = normalize(S.an, S.sheet.branch);
-  S.layout = {}; S.acked = new Set();
+  S.layout = S.layout.cover ? { cover: S.layout.cover } : {}; S.acked = new Set();
   refreshReview();
   markDirty('sheet', 'layout');
   emit();
@@ -635,7 +635,7 @@ export function renderContent() {
 }
 export function goPage(i: number, revealContent = false) {
   const n = S.layouts[S.size].length;
-  S.page = Math.max(0, Math.min(i, n - 1));
+  S.page = Math.max(-1, Math.min(i, n - 1));
   if (revealContent) {
     setTab('content');
     after(() => $(`#paneContent [data-drop-page="${S.page}"]`)?.scrollIntoView({ block: 'start' }));
@@ -943,6 +943,23 @@ export function wireDrag(): () => void {
 
 // ----- 테마 · 글자 크기
 export function editTheme(fn: (t: Theme) => void) { fn(S.theme); markDirty('theme'); scheduleRelayout(); emit(); }
+const coverUploads: Partial<Record<SizeKey, symbol>> = {};
+export function editCover(change: NonNullable<Layout['cover']>) {
+  if ('ig' in change) delete coverUploads.ig;
+  if ('line' in change) delete coverUploads.line;
+  S.layout = { ...S.layout, cover: { ...S.layout.cover, ...change } };
+  markDirty('layout'); emit();
+}
+export async function uploadCover(file?: File) {
+  if (!file || S.clinicId == null) return;
+  const { size, projectId, theme } = S;
+  const request = Symbol();
+  coverUploads[size] = request;
+  try {
+    const url = await api.upload(file, 'background', S.clinicId);
+    if (coverUploads[size] === request && S.projectId === projectId && S.theme === theme) editCover({ [size]: url });
+  } catch (e) { toast(errMsg(e)); }
+}
 export async function uploadImage(file: File | undefined, kind: 'background' | 'title') {
   if (!file || S.clinicId == null) return;
   try {

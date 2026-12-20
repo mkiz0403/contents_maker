@@ -167,7 +167,7 @@ export function createApp(store: Store, dataDir: string, exporter?: Exporter) {
       mkdirSync(previewDir, { recursive: true });
       const branch = p.branchId == null ? null : store.getBranch(p.branchId);
       const dir = allSelected ? ensureExportDirectory(folder, exportBranchName(branch)) : folder;
-      const saved = saveSelectedFiles(files, outDir, dir, branch, allSelected);
+      const saved = saveSelectedFiles(files, outDir, dir, branch, allSelected, p.layout.cover);
       for (const [i, f] of saved.entries()) {
         const name = `${p.id}-${f.size}-${f.page}.png`;
         renameSync(join(outDir, files[i].file), join(previewDir, name));

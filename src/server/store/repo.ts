@@ -50,6 +50,7 @@ function upgradeLayout(raw: Record<string, Record<string, unknown> | undefined>,
   const out: Record<string, Record<string, unknown>> = {};
   for (const [field, rec] of Object.entries(raw)) {
     if (!rec) continue;
+    if (field === 'cover') { out.cover = rec; continue; }
     const next: Record<string, unknown> = {};
     for (const [k, v] of Object.entries(rec)) {
       if (v === undefined) continue;

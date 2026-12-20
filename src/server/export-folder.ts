@@ -3,7 +3,7 @@ import { constants, copyFileSync, lstatSync, mkdirSync, unlinkSync } from 'node:
 import { join, parse } from 'node:path';
 import { promisify } from 'node:util';
 import { exportPageName } from '../shared/export-names.ts';
-import type { Branch } from '../shared/types.ts';
+import type { Branch, Cover } from '../shared/types.ts';
 import type { ExportFile } from './app.ts';
 
 export async function chooseExportFolder(): Promise<string | null> {
@@ -21,14 +21,13 @@ export function ensureExportDirectory(parent: string, name: string) {
   return dir;
 }
 
-export function saveSelectedFiles(files: ExportFile[], stage: string, folder: string, branch: Branch | null, allSelected: boolean) {
+export function saveSelectedFiles(files: ExportFile[], stage: string, folder: string, branch: Branch | null, allSelected: boolean, cover?: Cover) {
   const lineFolder = allSelected && files.some(f => f.size === 'line') ? ensureExportDirectory(folder, 'LINE') : folder;
-  const count = { ig: 0, line: 0 };
   const written: string[] = [];
   try {
     return files.map(f => {
       const size = f.size === 'line' ? 'line' : 'ig';
-      const target = exportPageName(branch, ++count[size]);
+      const target = exportPageName(branch, f.page - Number(!!cover?.[size]));
       const { name, ext } = parse(target);
       for (let n = 1; ; n++) {
         const file = n === 1 ? target : `${name} (${n})${ext}`;
