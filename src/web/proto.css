@@ -269,6 +269,14 @@ input,textarea{caret-color:var(--go)}
 .cat-h{display:flex;align-items:center;gap:10px;padding:10px 0 4px;border-bottom:1px solid var(--rule)}
 .cat+.cat .cat-h,.ct-break+.cat .cat-h{padding-top:12px}
 .cat-in{flex:1;min-width:0;height:32px;border:1px solid transparent;border-radius:4px;background:transparent;padding:0 6px;font-weight:700;font-size:14px}
+.cat-h:has(.cat-order){flex-wrap:wrap}
+.cat-h .cat-order{width:6em;flex:none}
+.cat-title{display:flex;flex:1;min-width:8em}
+.cat-title[draggable=true] .cat-in:not(:focus){pointer-events:none}
+.cat-h .cat-title[draggable=true],.cat-h [draggable=true].cat-lbl{cursor:grab}
+.cat-h .cat-in:focus{cursor:text}
+.cat-h[data-insert=before]{box-shadow:inset 0 2px var(--go)}
+.cat-h[data-insert=after]{box-shadow:inset 0 -2px var(--go)}
 .cat-in:hover{border-color:var(--rule-3);background:#fff}
 .cat-in:focus-visible{outline:none;border-color:var(--go);background:#fff;box-shadow:0 0 0 3px var(--go-ring)}
 .cat-lbl{flex:1;min-width:0;font-weight:700;font-size:14px;padding:6px 6px}

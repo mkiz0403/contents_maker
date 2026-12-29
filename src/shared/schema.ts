@@ -28,7 +28,7 @@ return z.object({
   band: css, bandText: css, nameColor: css, descColor: css, price: css,
   showBadge: z.boolean(),
   badges: z.object({ event: badge, limited: badge, trial: badge }),
-  bg: z.object({ src, fill: css, ig: z.object({ y: z.number() }), line: z.object({ y: z.number() }) }),
+  bg: z.object({ src, fill: css, ig: z.object({ y: z.number() }), line: z.object({ y: z.number(), src: src.optional() }) }),
   title: z.object({ src, ig: titlePos, line: titlePos }),
   cardSpacing: z.object({ ig: spacing(1350).optional(), line: spacing(937).optional() }).optional(),
   contentBottom: z.object({ ig: z.number().min(0).max(405), line: z.number().min(0).max(281) }).optional(),
@@ -48,7 +48,7 @@ const item = z.object({
 });
 const category = z.object({
   id: z.string(), title: z.string().nullable(), items: z.array(item),
-  pageBreakBefore: z.boolean().optional(), span: z.enum(['column', 'full']).optional(),
+  pageBreakBefore: z.boolean().optional(), span: z.enum(['column', 'full', 'full-single']).optional(),
 });
 export const sheetSchema = z.object({
   clinic: z.string(), branch: z.string().nullable(),

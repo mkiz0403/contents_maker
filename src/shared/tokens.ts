@@ -37,13 +37,13 @@ export const MAX_LINES: Record<Frame, number> = { a: 3, b: 3, c: C_TOKENS.maxLin
 
 export const TEXT_MIN = 12;
 export const TEXT_MAX = 60;
-export const TEXT_FIELDS: { key: TextField; label: string; main: boolean }[] = [
-  { key: 'name', label: '시술명', main: true },
-  { key: 'badge', label: '가격 구분', main: true },
-  { key: 'price', label: '가격', main: true },
-  { key: 'desc', label: '시술 내용', main: true },
-  { key: 'category', label: '카테고리', main: false },
-  { key: 'footnote', label: '주석', main: false },
+export const TEXT_FIELDS: { key: TextField; label: string }[] = [
+  { key: 'name', label: '시술명' },
+  { key: 'badge', label: '가격 구분' },
+  { key: 'price', label: '가격' },
+  { key: 'desc', label: '시술 내용' },
+  { key: 'category', label: '카테고리' },
+  { key: 'footnote', label: '주석' },
 ];
 
 export function defaultTextSizes(frame: Frame): TextSizes {

@@ -87,7 +87,7 @@ function ExportBody() {
                 const pageIndex = i - Number(!!S.layout.cover?.[g.sz]);
                 const f = made.get(keys[i]);
                 return (
-                  <li key={i}><label><input type="checkbox" disabled={busy} checked={!excluded.has(keys[i])} onChange={e => toggle([keys[i]], e.target.checked)} /> {sz.label} {p ? `${pageIndex + 1}장` : '표지'}</label>{p ? <Thumb size={g.sz} page={p} tw={150} /> : <CoverPage size={g.sz} cover={S.layout.cover} branch={S.sheet?.branch} width={150} />}
+                  <li key={i}><label><input type="checkbox" disabled={busy} checked={!excluded.has(keys[i])} onChange={e => toggle([keys[i]], e.target.checked)} /> {sz.label} {p ? `${pageIndex + 1}장` : '표지'}</label>{p ? <Thumb size={g.sz} page={p} tw={150} /> : <CoverPage frame={S.tpl} size={g.sz} cover={S.layout.cover} branch={S.sheet?.branch} width={150} />}
                     <span className="exp-f num">{f?.file ?? (!excluded.has(keys[i]) ? exportPageName(branchOf(S.branchId), pageIndex + 1) : '선택 안 됨')}{f?.url && <a href={f.url} download={f.file}>내려받기</a>}</span>
                     <button type="button" className="btn sm" data-full={`${g.sz}:${i}`} onClick={() => openFull(g.sz, pageIndex)}><Ic name="scan" />1:1로 보기</button></li>
                 );
@@ -114,7 +114,7 @@ function FullBody() {
   return (
     <>
       <header className="dlg-h"><h2 id="fullH">{SIZES[f.sz].label} {p ? `${f.i + 1}장` : '표지'} <span className="muted num">{SIZES[f.sz].w} × {SIZES[f.sz].h} px · 100%</span></h2><CloseBtn id="fullClose" onClick={closeFull} /></header>
-      {p ? <div className="dlg-b full-b" id="fullBody" dangerouslySetInnerHTML={{ __html: pageHtml(S.theme, S.textSizes, S.tpl, f.sz, p, {}) }} /> : <div className="dlg-b full-b" id="fullBody"><CoverPage size={f.sz} cover={S.layout.cover} branch={S.sheet?.branch} /></div>}
+      {p ? <div className="dlg-b full-b" id="fullBody" dangerouslySetInnerHTML={{ __html: pageHtml(S.theme, S.textSizes, S.tpl, f.sz, p, {}) }} /> : <div className="dlg-b full-b" id="fullBody"><CoverPage frame={S.tpl} size={f.sz} cover={S.layout.cover} branch={S.sheet?.branch} /></div>}
     </>
   );
 }

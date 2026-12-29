@@ -57,7 +57,7 @@ export const S = {
   // 화면 상태
   normalizing: false, dlg: null as Dlg, full: null as { sz: SizeKey; i: number } | null,
   exporting: false, exportRes: null as ExportResult | null,
-  toast: { msg: '', on: false }, tourI: -1, saveState: 'saved' as 'saved' | 'saving' | 'error', tsMore: false,
+  toast: { msg: '', on: false }, tourI: -1, saveState: 'saved' as 'saved' | 'saving' | 'error',
 };
 
 // ----- 다시 그리기
@@ -690,11 +690,26 @@ export function editCat(id: string, fn: (c: PriceCategory) => void) {
   fn(c);
   markDirty('sheet'); scheduleRelayout(); emit();
 }
+export function reorderCategory(id: string, targetId: string, below: boolean) {
+  const cats = S.sheet?.categories;
+  if (!cats || id === targetId) return;
+  const from = cats.findIndex(c => c.id === id);
+  const target = cats.findIndex(c => c.id === targetId);
+  if (from < 0 || target < 0) return;
+  const to = target + Number(below) - Number(from < target);
+  if (from === to) return;
+  const [category] = cats.splice(from, 1);
+  cats.splice(to, 0, category);
+  markDirty('sheet');
+  relayout(); renderContent(); emit();
+}
 export function editNote(i: number, v: string) { if (!S.sheet) return; S.sheet.footnotes[i] = v; markDirty('sheet'); scheduleRelayout(); emit(); }
 /** 틀 C: 「다음 열에서 시작」·「전체 폭」 */
-export function setCatFlag(id: string, flag: 'break' | 'full', on: boolean) {
+export function setCatFlag(id: string, flag: 'break' | 'full' | 'single', on: boolean) {
   const c = S.sheet?.categories.find((x) => x.id === id); if (!c) return;
-  if (flag === 'break') c.pageBreakBefore = on; else c.span = on ? 'full' : 'column';
+  if (flag === 'break') c.pageBreakBefore = on;
+  else if (flag === 'single') c.span = on ? 'full-single' : 'full';
+  else c.span = on ? 'full' : 'column';
   markDirty('sheet');
   relayout(); renderContent(); emit();
 }
@@ -963,10 +978,14 @@ export async function uploadCover(file?: File) {
 export async function uploadImage(file: File | undefined, kind: 'background' | 'title') {
   if (!file || S.clinicId == null) return;
   try {
-    const draft = S.theme;
+    const draft = S.theme, size = S.size;
     const url = await api.upload(file, kind, S.clinicId);
     if (S.theme !== draft) return;
-    editTheme((t) => { if (kind === 'background') t.bg.src = url; else { t.title.src = url; t.title[S.size].show = true; } });
+    editTheme((t) => {
+      if (kind === 'title') { t.title.src = url; t.title[size].show = true; }
+      else if (size === 'line') t.bg.line.src = url;
+      else t.bg.src = url;
+    });
     toast(kind === 'background' ? '배경을 바꿨습니다' : '타이틀 이미지를 넣었습니다');
   } catch (e) { toast(errMsg(e)); }
 }
@@ -999,7 +1018,6 @@ export function setFont(field: TextField, font: FontKey) {
   const id = S.projectId;
   void ensureFonts(S.sheet, S.theme, S.textSizes, S.tpl).then(() => { if (S.projectId === id && S.step === 3) scheduleRelayout(); });
 }
-export function setTsMore(on: boolean) { S.tsMore = on; emit(); }
 
 // ===== PNG 저장 =====
 export function openExport() { S.exportRes = null; S.dlg = 'export'; emit(); }

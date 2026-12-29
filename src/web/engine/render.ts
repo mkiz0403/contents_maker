@@ -57,9 +57,15 @@ export function canvasVars(theme: Theme, ts: TextSizes, frame: Frame, size: Size
     + `--note-w:${t.noteW}px;--bottom:${theme.contentBottom?.[size] ?? t.bottom}px;--fs-name:${s.name}px;--fs-desc:${s.desc}px;--fs-price:${s.price}px;--fs-badge:${s.badge}px;--fs-category:${s.category}px;--fs-footnote:${s.footnote}px`
     + (t.itemPadding == null ? '' : `;--item-padding:${t.itemPadding}px`) + fontVars(ts, frame);
 }
+export function backgroundSrc(bg: Theme['bg'], size: SizeKey): string | null {
+  return size === 'line' ? bg.line.src ?? bg.src : bg.src;
+}
+
 function bgHtml(theme: Theme, size: SizeKey): string {
-  if (!theme.bg.src) return `<div class="pc-bg" style="background:${esc(theme.bg.fill)}"></div>`;
-  return `<div class="pc-bg" style="background:url('${esc(encodeURI(theme.bg.src))}') 0 ${theme.bg[size].y}px / ${SIZES[size].w}px auto no-repeat, ${esc(theme.bg.fill)}"></div>`;
+  const src = backgroundSrc(theme.bg, size);
+  const y = size === 'line' && theme.bg.line.src ? 0 : theme.bg[size].y;
+  if (!src) return `<div class="pc-bg" style="background:${esc(theme.bg.fill)}"></div>`;
+  return `<div class="pc-bg" style="background:url('${esc(encodeURI(src))}') 0 ${y}px / ${SIZES[size].w}px auto no-repeat, ${esc(theme.bg.fill)}"></div>`;
 }
 function titleHtml(theme: Theme, size: SizeKey): string {
   const p = theme.title[size];

@@ -33,12 +33,12 @@ export function RenderPage({ projectId }: { projectId: number }) {
   useEffect(() => {
     if (!state) return;
     // 배경·타이틀 이미지를 다 받은 뒤에 준비됐다고 알린다
-    const urls = [state.project.theme.bg.src, state.project.theme.title.src].filter((u): u is string => !!u);
+    const urls = [state.project.theme.bg.src, state.project.theme.bg.line.src, state.project.theme.title.src].filter((u): u is string => !!u);
     const project = state.project;
     const covers = sizesFor(project.frame).map(size => project.layout.cover?.[size]).filter((url): url is string => !!url);
     const coverReady = covers.length ? Promise.all([
       document.fonts.load('700 48px "LINE Seed JP"', project.sheet?.branch ?? ''),
-      ...[...covers, coverLogo].map(url => { const image = new Image(); image.src = url; return image.decode(); }),
+      ...(project.frame === 'c' ? covers : [...covers, coverLogo]).map(url => { const image = new Image(); image.src = url; return image.decode(); }),
     ]) : Promise.resolve();
     void Promise.all([coverReady, ...urls.map((u) => new Promise<void>((res) => { const im = new Image(); im.onload = im.onerror = () => res(); im.src = encodeURI(u); }))])
       .then(() => requestAnimationFrame(() => { window.__renderReady = true; })).catch(() => { window.__renderError = '표지 이미지를 읽지 못했습니다'; window.__renderReady = true; });
@@ -48,7 +48,7 @@ export function RenderPage({ projectId }: { projectId: number }) {
   return (
     <div className="render-all">
       {sizesFor(project.frame).map((s) => <div key={s}>
-        {project.layout.cover?.[s] && <CoverPage size={s} branch={project.sheet?.branch} cover={project.layout.cover} exportKey={`${s}:1`} />}
+        {project.layout.cover?.[s] && <CoverPage frame={project.frame} size={s} branch={project.sheet?.branch} cover={project.layout.cover} exportKey={`${s}:1`} />}
         {(pages[s] || []).map((p, i) => (
         <PcPage key={`${s}:${i}`} exportKey={`${s}:${i + 1 + Number(!!project.layout.cover?.[s])}`} theme={project.theme} textSizes={project.textSizes} frame={project.frame} size={s} page={p} />
       ))}</div>)}

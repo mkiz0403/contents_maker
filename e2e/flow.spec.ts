@@ -170,11 +170,11 @@ test('글자 크기 입력 → 템플릿으로 저장 → 그 템플릿으로 �
   await expect(desc).toHaveValue('60');
   await expect(toast(page)).toContainText('12–60px');
   await desc.fill('20'); await desc.blur();
-  // 「더 보기」에 카테고리·주석 크기가 있다
-  await expect(page.getByLabel('주석 글자 크기')).toHaveCount(0);
-  await page.locator('#paneTheme').getByRole('button', { name: '더 보기', exact: true }).click();
-  await expect(page.getByLabel('주석 글자 크기')).toBeVisible();
-  await expect(page.getByLabel('카테고리 글자 크기')).toBeVisible();
+  for (const [label, selector, value] of [['카테고리', '.pc-band', '32'], ['주석', '.pc-notes p', '19']]) {
+    const field = page.getByLabel(`${label} 글자 크기`);
+    await field.fill(value); await field.blur();
+    await expect(page.locator(`#stagePage ${selector}`).first()).toHaveCSS('font-size', `${value}px`);
+  }
   // LINE 값은 따로다
   await page.locator('[data-size="line"]').click();
   await expect(page.getByLabel('시술명 글자 크기')).toHaveValue('28');
@@ -690,6 +690,42 @@ test('배경 이미지 올리기 · TSV 파일 열기', async ({ page }) => {
   await expect(toast(page)).toContainText('배경을 바꿨습니다');
   await expect(page.locator('#paneTheme img.bg-th')).toHaveAttribute('src', /^\/uploads\//);
   await expect(page.locator('#stagePage .pc-bg img, #stagePage .pc-bg')).not.toHaveCount(0);
+  const common = await page.locator('#paneTheme img.bg-th').getAttribute('src');
+  await page.locator('[data-size="line"]').click();
+  await expect(page.locator('#paneTheme img.bg-th')).toHaveAttribute('src', common!);
+  const lineImage = await page.evaluate(() => {
+    const canvas = document.createElement('canvas');
+    canvas.width = 1040; canvas.height = 937;
+    const ctx = canvas.getContext('2d')!;
+    ctx.fillStyle = 'red'; ctx.fillRect(0, 0, 1040, 937);
+    return canvas.toDataURL().split(',')[1];
+  });
+  await page.locator('#paneTheme [data-th="bgFile"]').setInputFiles({ name: 'line.png', mimeType: 'image/png', buffer: Buffer.from(lineImage, 'base64') });
+  await expect(page.locator('[data-th="lineBgReset"]')).toBeVisible();
+  const line = await page.locator('#paneTheme img.bg-th').getAttribute('src');
+  expect(line).not.toBe(common);
+  await expect(page.locator('#stagePage .pc-bg')).toHaveCSS('background-position', '0px 0px, 0% 0%');
+  await page.locator('#btnSaveTpl').click();
+  await page.locator('#tplName').fill('LINE 전용 배경 시험');
+  await page.locator('#tplDlg').getByRole('button', { name: '저장', exact: true }).click();
+  await expect(page.locator('#tplDlg')).toBeHidden();
+  await home(page);
+  const clinicId = await page.locator('#clinicSel').inputValue();
+  const templates = await (await page.request.get('/api/clinics/' + clinicId + '/templates')).json();
+  expect(templates.find((t: { name: string }) => t.name === 'LINE 전용 배경 시험').theme.bg.line.src).toBe(line);
+  const id = await card(page, 'TSV 시험').getAttribute('data-id');
+  const render = await page.context().newPage();
+  await render.goto('/#/render/' + id);
+  await expect(render.locator('[data-export="line:1"] .pc-bg')).toHaveCSS('background-image', new RegExp(line!));
+  await expect(render.locator('[data-export="ig:1"] .pc-bg')).toHaveCSS('background-image', new RegExp(common!));
+  await render.close();
+  await reopen(page, 'TSV 시험');
+  await page.locator('[data-size="line"]').click();
+  await page.locator('#tabTheme').click();
+  await page.locator('[data-th="lineBgReset"]').click();
+  await expect(page.locator('#paneTheme img.bg-th')).toHaveAttribute('src', common!);
+  await expect(page.locator('#stagePage .pc-bg')).toHaveCSS('background-position', '0px -190px, 0% 0%');
+  await page.locator('[data-size="ig"]').click();
   await saved(page);
   await page.locator('#paneTheme [data-th="bgReset"]').click();
   await expect(page.locator('#paneTheme img.bg-th')).toHaveAttribute('src', /bg-velyb-winter/);
@@ -1020,8 +1056,6 @@ test('글자별 글꼴: 시술명 글꼴을 고르면 미리보기·LINE·PNG �
   await expect(name).toHaveCSS('font-family', /Shippori Mincho B1/);
   await expect(sel('name')).toHaveValue('mincho');
   await page.locator('[data-size="ig"]').click();
-  // 「더 보기」의 카테고리도 고른다
-  await page.locator('#paneTheme').getByRole('button', { name: '더 보기', exact: true }).click();
   await sel('category').selectOption('noto');
   await expect(page.locator('#stagePage .pc-band').first()).toHaveCSS('font-family', /Noto Sans JP/);
   await saved(page);
@@ -1140,4 +1174,70 @@ test('IG 표지 배경과 공통 로고 설정이 작업에 저장되고 PNG 첫
   await expect(chosen).toHaveText('강남역점-04.png');
   await page.locator('#expSave').click();
   await expect(chosen.locator('a')).toHaveAttribute('download', '강남역점-04.png');
+});
+
+test('더셀 카테고리 제목을 끌면 시술과 함께 이동하고 순서가 저장된다', async ({ page }) => {
+  const work = '카테고리 순서';
+  await newWork(page, 'THE CELL', '더셀 12월', work);
+  await sampleToMake(page);
+  const titles = page.locator('#paneContent .cat-in');
+  const second = await titles.nth(1).inputValue();
+  const rows = (title: string) => page.locator('#paneContent section.cat').filter({ has: page.locator(`input.cat-in[value="${title}"]`) }).locator('[data-row]').evaluateAll(els => els.map(el => el.getAttribute('data-row')));
+  const before = await rows(second);
+  await page.setViewportSize({ width: 1680, height: 1600 });
+  const handles = page.locator('#paneContent .cat-title');
+  await handles.nth(1).dragTo(handles.first(), { targetPosition: { x: 10, y: 2 } });
+  await expect(titles.first()).toHaveValue(second);
+  await expect(page.locator('#stagePage .pc-band').first()).toHaveText(second);
+  await saved(page);
+  await reopen(page, work);
+  await expect(titles.first()).toHaveValue(second);
+  expect(await rows(second)).toEqual(before);
+});
+
+test('더셀 전체 폭 1단 선택이 저장되고 출력에도 시술 순서대로 반영된다', async ({ page }) => {
+  const name = '전체 폭 1단 시험';
+  await newWork(page, 'THE CELL', '더셀 12월', name);
+  await sampleToMake(page);
+  const category = page.locator('#paneContent section.cat').first();
+  const id = await category.getAttribute('data-cat');
+  const rows = await category.locator('[data-row]').evaluateAll(els => els.map(el => el.getAttribute('data-row')));
+  await category.getByRole('switch', { name: '전체 폭' }).check();
+  const columns = category.getByLabel('전체 폭 단 수');
+  await expect(columns).toHaveValue('full');
+  await columns.selectOption('full-single');
+  await expect(page.locator('#stagePage .pc-full .pc-card > .pc-item').first()).toBeVisible();
+  await saved(page);
+  await reopen(page, name);
+  await expect(columns).toHaveValue('full-single');
+  const count = await page.locator('#strip button.pg').count();
+  await exportPngs(page, count);
+  await page.keyboard.press('Escape');
+  await home(page);
+  const project = await card(page, name).getAttribute('data-id');
+  const render = await page.context().newPage();
+  await render.goto('/#/render/' + project);
+  const items = render.locator(`.pc-full [data-cat="${id}"] > .pc-item`);
+  await expect(items).toHaveCount(rows.length);
+  expect(await items.evaluateAll(els => els.map(el => el.getAttribute('data-item')))).toEqual(rows);
+});
+
+test('순서 이동 메뉴로 맨 뒤, 맨 앞, 지정한 카테고리 다음으로 옮긴다', async ({ page }) => {
+  const work = '메뉴로 순서 이동';
+  await newWork(page, 'THE CELL', '더셀 12월', work);
+  await sampleToMake(page);
+  const titles = page.locator('#paneContent .cat-in');
+  const first = await titles.first().inputValue();
+  const next = await titles.nth(1).inputValue();
+  const menu = page.getByRole('combobox', { name: first + ' 순서 이동', exact: true });
+  await menu.selectOption({ label: '맨 뒤로' });
+  await expect(titles.last()).toHaveValue(first);
+  await menu.selectOption({ label: '맨 앞으로' });
+  await expect(titles.first()).toHaveValue(first);
+  await menu.selectOption({ label: '2. ' + next + ' 다음으로' });
+  await expect(titles.first()).toHaveValue(next);
+  await expect(titles.nth(1)).toHaveValue(first);
+  await saved(page);
+  await reopen(page, work);
+  await expect(titles.nth(1)).toHaveValue(first);
 });

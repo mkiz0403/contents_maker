@@ -9,7 +9,7 @@ export const pct = (s: number) => Math.floor(s * 100 + 1e-9);
 export interface BItem { id: string; h: number }
 export interface Block {
   id: string; title: string | null; h: number; header: number; items: BItem[];
-  breakBefore?: boolean; pull?: boolean; pulled?: boolean; cont?: boolean; full?: boolean;
+  breakBefore?: boolean; pull?: boolean; pulled?: boolean; cont?: boolean; full?: boolean; singleColumn?: boolean;
 }
 
 /** place: 페이지별 블록 id 목록. 없는 id는 버리고, 자리가 없는 블록은 시트 순서상 앞 블록 뒤에 넣는다. */
@@ -98,6 +98,7 @@ export function splitFull(items: BItem[]): number {
   return best;
 }
 export function fullHeight(b: Block): number {
+  if (b.singleColumn) return b.h;
   const k = splitFull(b.items);
   const l = b.items.slice(0, k).reduce((a, x) => a + x.h, 0), r = b.items.slice(k).reduce((a, x) => a + x.h, 0);
   return b.header + Math.max(l, r);
@@ -120,6 +121,34 @@ export function placeColumns(blocks: Block[], colH: number, gap: number): ColPag
   };
   const empty = () => !page.left.length && !page.right.length && !page.full.length;
   for (const b of blocks) {
+    if (b.singleColumn && b.items.length) {
+      // 긴 1단 카테고리는 시술 경계에서 장을 넘기고 제목을 반복한다.
+      let part: Block | undefined;
+      for (const item of b.items) {
+        const tallest = Math.max(colUsed(page.left, gap), colUsed(page.right, gap));
+        const height = tallest + fullUsed + (part ? 0 : b.header + gap) + item.h;
+        if (!empty() && height - (tallest ? 0 : gap) > colH) {
+          pages.push(page);
+          page = { left: [], right: [], full: [] };
+          side = 'left'; used = 0; fullUsed = 0;
+          part = undefined;
+        }
+        if (!part) {
+          part = { ...b, items: [], h: b.header, cont: item !== b.items[0] };
+          page.full.push(part);
+          fullUsed += b.header + gap;
+        }
+        part.items.push(item);
+        part.h += item.h;
+        fullUsed += item.h;
+      }
+      continue;
+    }
+    if (!b.full && page.full.some(section => section.singleColumn)) {
+      pages.push(page);
+      page = { left: [], right: [], full: [] };
+      side = 'left'; used = 0; fullUsed = 0;
+    }
     if (b.full) {
       const fh = fullHeight(b) + gap;
       const tallest = Math.max(colUsed(page.left, gap), colUsed(page.right, gap));

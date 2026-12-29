@@ -17,7 +17,7 @@ export interface PriceCategory {
   title: string | null;
   items: PriceItem[];
   pageBreakBefore?: boolean;
-  span?: 'column' | 'full'; // 틀 C 전용: 두 열 전체 폭
+  span?: 'column' | 'full' | 'full-single'; // 틀 C 전용: 두 열 전체 폭
 }
 export interface PriceSheet {
   clinic: string;
@@ -46,7 +46,7 @@ export interface Theme {
   price: string;
   showBadge: boolean;
   badges: Record<Exclude<BadgeKind, 'none'>, BadgeStyle>;
-  bg: { src: string | null; fill: string; ig: { y: number }; line: { y: number } };
+  bg: { src: string | null; fill: string; ig: { y: number }; line: { y: number; src?: string | null } };
   // 타이틀·도장 이미지: 카드 위에 겹친다. w가 null이면 캔버스 전체 폭
   title: { src: string | null } & Record<SizeKey, { show: boolean; x: number; y: number; w: number | null }>;
   cardSpacing?: Partial<Record<SizeKey, { gap: number; gapMax: number }>>;

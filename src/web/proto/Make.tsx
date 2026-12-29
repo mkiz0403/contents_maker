@@ -10,12 +10,12 @@ import { cssValueOk } from '../../shared/schema.ts';
 import { FONTS, FONT_KEYS, FONT_WEIGHT, SHRINK_ALLOW, SIZES, TEXT_FIELDS, TEXT_MAX, TEXT_MIN, fontsOf } from '../../shared/tokens.ts';
 import type { BadgeKind, FontKey, PriceCategory, PriceItem, SizeKey, TextField, Theme } from '../../shared/types.ts';
 import type { Issue } from '../../shared/sheet.ts';
-import { fmtNum, pageHtml, type LaidPage } from '../engine/render.ts';
+import { backgroundSrc, fmtNum, pageHtml, type LaidPage } from '../engine/render.ts';
 import { Ic } from './Icons.tsx';
 import { issueKey, pad, rowsLabel, scaleWord } from './logic.ts';
 import {
   S, after, curTemplate, differsFromTemplate, forcedStart, editBadge, editCat, editDesc, editName, editNote, editPrice, editTheme, fixInContent, focusRow, goPage, layoutKey, moveBlock, openDlg, pull,
-  renderContent, emit, resetNotes, resetPlace, resetTextSizes, selectItem, setAutoShrink, setCatFlag, setFillAll, setFont, setNotesMode, setSize, setTab, setTextSize, setTsMore,
+  renderContent, reorderCategory, emit, resetNotes, resetPlace, resetTextSizes, selectItem, setAutoShrink, setCatFlag, setFillAll, setFont, setNotesMode, setSize, setTab, setTextSize,
   toggleBreak, toggleFill, toggleNotes, unpull, uploadImage, warnsFor,
 } from './store.ts';
 
@@ -118,9 +118,9 @@ function CoverPane() {
       onChange={e => { void uploadCover(e.target.files?.[0]); e.target.value = ''; }} /></label>
     {cover[S.size] ? <button className="btn sm" onClick={() => editCover({ [S.size]: null })}>표지 배경 삭제</button>
       : <p>배경을 올리면 PNG 첫 장에 표지가 포함됩니다.</p>}
-    {([['logoColor', '로고 색'], ['strokeColor', '로고 외곽선 색'], ['textColor', '지점명 색']] as const).map(([field, label]) =>
+    {([['logoColor', '로고 색'], ['strokeColor', '로고 외곽선 색'], ['textColor', '지점명 색']] as const).filter(([field]) => S.tpl !== 'c' || field === 'textColor').map(([field, label]) =>
       <label key={field}>{label}<input type="color" value={cover[field]} onChange={e => editCover({ [field]: e.target.value })} /></label>)}
-    {([['strokeWidth', '로고 외곽선 두께', 0, 12], ['fontSize', '지점명 글자 크기', 16, 96]] as const).map(([field, label, min, max]) =>
+    {([['strokeWidth', '로고 외곽선 두께', 0, 12], ['fontSize', '지점명 글자 크기', 16, 96]] as const).filter(([field]) => S.tpl !== 'c' || field === 'fontSize').map(([field, label, min, max]) =>
       <label key={field}>{label}<input type="range" min={min} max={max} value={cover[field]} onChange={e => editCover({ [field]: Number(e.target.value) })} /><output>{cover[field]} px</output></label>)}
   </div>;
 }
@@ -129,7 +129,7 @@ function Strip() {
   return (
     <>
       <button aria-label="표지" type="button" className={'pg' + (S.page === -1 ? ' cur' : '')} aria-current={S.page === -1 ? 'page' : undefined} onClick={() => goPage(-1)}>
-        <span className="pg-n">표지</span><CoverPage size={S.size} cover={S.layout.cover} branch={S.sheet?.branch} width={64} /><span className="pg-meta">{S.layout.cover?.[S.size] ? 'PNG에 포함' : '배경 추가'}</span>
+        <span className="pg-n">표지</span><CoverPage frame={S.tpl} size={S.size} cover={S.layout.cover} branch={S.sheet?.branch} width={64} /><span className="pg-meta">{S.layout.cover?.[S.size] ? 'PNG에 포함' : '배경 추가'}</span>
       </button>
     <ol className="pages" id="strip">
       {pages.map((p, i) => {
@@ -174,7 +174,7 @@ function Stage() {
       <div className="stage-wrap" id="stageWrap" ref={wrap}>
         <div className="stage" id="stage" style={{ width: Math.round(sz.w * s), height: Math.round(sz.h * s) }}>
           {S.page === -1 ? <div style={{ transform: `scale(${s})`, transformOrigin: 'top left' }}>
-            <CoverPage size={S.size} cover={S.layout.cover} branch={S.sheet?.branch} /></div> : <div id="stagePage" style={{ transform: `scale(${s})`, ['--sel' as string]: (2.5 / s).toFixed(2) + 'px' }}
+            <CoverPage frame={S.tpl} size={S.size} cover={S.layout.cover} branch={S.sheet?.branch} /></div> : <div id="stagePage" style={{ transform: `scale(${s})`, ['--sel' as string]: (2.5 / s).toFixed(2) + 'px' }}
             onClick={(e) => { const it = (e.target as HTMLElement).closest<HTMLElement>('[data-item]'); if (it?.dataset.item) selectItem(it.dataset.item, true); }}
             dangerouslySetInnerHTML={{ __html: p ? pageHtml(S.theme, S.textSizes, S.tpl, S.size, p, { selected: S.sel, drag: !isC }) : '' }} />}
         </div>
@@ -231,7 +231,10 @@ function notesWhere(pages: LaidPage[], label: string): string {
   return `${label} ${on.join('·')}페이지`;
 }
 
+const categoryDragType = 'application/x-category-order';
+
 function ContentPane() {
+  const [dropMark, setDropMark] = useState('');
   const sh = S.sheet, cv = S.cv;
   if (!sh || !cv) return null;
   const { pages, manual, pageOf, blockPage, tpl } = cv;
@@ -295,14 +298,57 @@ function ContentPane() {
     );
   };
   // 틀 A·C: 카테고리 = 카드. 손잡이와 페이지 고르기를 카테고리 머리에 단다. 틀 C는 그 자리에 「다음 열에서 시작」·「전체 폭」을 둔다
+  const titleDrag = (id: string) => ({
+    draggable: !manual,
+    title: manual ? undefined : '제목을 끌어 카테고리 순서 변경',
+    onDragStart: (e: React.DragEvent) => {
+      if (manual) return;
+      e.dataTransfer.effectAllowed = 'move';
+      e.dataTransfer.setData(categoryDragType, id);
+    },
+    onDragEnd: () => setDropMark(''),
+  });
   const catHead = (c: PriceCategory, ci: number) => (
-    <div className="cat-h">
+    <div className="cat-h" data-insert={dropMark === c.id + ':before' ? 'before' : dropMark === c.id + ':after' ? 'after' : undefined}
+      onDragOver={e => {
+        if (manual || !e.dataTransfer.types.includes(categoryDragType)) return;
+        e.preventDefault();
+        const rect = e.currentTarget.getBoundingClientRect();
+        setDropMark(c.id + (e.clientY >= rect.top + rect.height / 2 ? ':after' : ':before'));
+      }}
+      onDragLeave={e => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDropMark(''); }}
+      onDrop={e => {
+        const id = e.dataTransfer.getData(categoryDragType);
+        if (manual || !id) return;
+        e.preventDefault();
+        const rect = e.currentTarget.getBoundingClientRect();
+        setDropMark('');
+        reorderCategory(id, c.id, e.clientY >= rect.top + rect.height / 2);
+      }}>
       {tpl !== 'b'
-        ? <><Grip bid={c.id} label={c.title || ''} /><label className="sr-only" htmlFor={`ct_${c.id}`}>카테고리 이름</label><input className="jp cat-in" id={`ct_${c.id}`} data-edit="cat" data-id={c.id} value={c.title || ''} onChange={(e) => editCat(c.id, (x) => { x.title = e.target.value; })} /></>
-        : <span className="jp cat-lbl">{c.title || ''}</span>}
+        ? <><Grip bid={c.id} label={c.title || ''} /><label className="sr-only" htmlFor={`ct_${c.id}`}>카테고리 이름</label><span className="cat-title" {...titleDrag(c.id)} onClick={e => e.currentTarget.querySelector('input')?.focus()}><input className="jp cat-in" id={`ct_${c.id}`} data-edit="cat" data-id={c.id} value={c.title || ''} onChange={(e) => editCat(c.id, (x) => { x.title = e.target.value; })} /></span></>
+        : <span {...titleDrag(c.id)} className="jp cat-lbl">{c.title || ''}</span>}
+      {!manual && <select className="cat-order" aria-label={`${c.title || `카테고리 ${ci + 1}`} 순서 이동`} value=""
+        disabled={sh.categories.length < 2} onChange={e => {
+          const position = Number(e.target.value);
+          const target = sh.categories[Math.max(0, position - 1)];
+          if (target) reorderCategory(c.id, target.id, position > 0);
+        }}>
+        <option value="" disabled>순서 이동</option>
+        <option value={0} disabled={ci === 0}>맨 앞으로</option>
+        <option value={sh.categories.length} disabled={ci === sh.categories.length - 1}>맨 뒤로</option>
+        {sh.categories.slice(0, -1).map((target, index) => target.id !== c.id &&
+          <option key={target.id} value={index + 1} disabled={index + 1 === ci}>
+            {index + 1}. {target.title || '이름 없는 카테고리'} 다음으로
+          </option>)}
+      </select>}
       {isC && <>
         <label className="sw sm" title="이 섹션을 다음 열(오른쪽 열이나 다음 장)에서 시작합니다"><input type="checkbox" role="switch" checked={!!c.pageBreakBefore} disabled={ci === 0} onChange={(e) => setCatFlag(c.id, 'break', e.target.checked)} /><span>다음 열에서 시작</span></label>
-        <label className="sw sm" title="두 열을 다 쓰고 그 안에서 좌우로 나눕니다"><input type="checkbox" role="switch" checked={c.span === 'full'} onChange={(e) => setCatFlag(c.id, 'full', e.target.checked)} /><span>전체 폭</span></label>
+        <label className="sw sm" title="두 열의 전체 너비를 사용합니다"><input type="checkbox" role="switch" checked={c.span === 'full' || c.span === 'full-single'} onChange={(e) => setCatFlag(c.id, 'full', e.target.checked)} /><span>전체 폭</span></label>
+        {(c.span === 'full' || c.span === 'full-single') && <label>단 수 <select aria-label="전체 폭 단 수" value={c.span}
+          onChange={e => setCatFlag(c.id, 'single', e.target.value === 'full-single')}>
+          <option value="full-single">1단</option><option value="full">2단</option>
+        </select></label>}
       </>}
       {!isC && !manual && ci > 0 && moveCtl(c)}
       {tpl !== 'b' && <PageSel bid={c.id} pi={blockPage.get(c.id)} n={pages.length} label={c.title || ''} />}
@@ -391,7 +437,7 @@ export function ThemePane() {
   const top = T.contentTop[sz];
   const spacing = T.cardSpacing?.[sz] ?? TOKENS[tpl][sz];
   const bottom = T.contentBottom?.[sz] ?? TOKENS[tpl][sz].bottom;
-  const bgSrc = T.bg.src;
+  const bgSrc = backgroundSrc(T.bg, sz);
   const defaults = defaultTheme(tpl);
   const defBg = defaults.bg.src;
   const pick = (k: string) => document.querySelector<HTMLInputElement>(`#paneTheme input[data-th=${k}]`)?.click();
@@ -421,11 +467,12 @@ export function ThemePane() {
       {S.dlg !== 'tplDesign' && <p className="pane-hint">템플릿 「{curTemplate()?.name || '없음'}」 · 틀 {tpl.toUpperCase()} · {SIZES[sz].label}. 자주 바꾸는 것만 위에 두었습니다. 고친 것은 왼쪽 「선택한 템플릿」에서 템플릿으로 저장합니다.</p>}
       {tpl !== 'b' && <BandField key={S.projectId ?? 0} />}
       <div className="tf"><span className="tf-l" id="lbPrice">가격 숫자</span><span className="tf-c"><input type="color" aria-labelledby="lbPrice" data-th="price" value={hex(T.price)} onChange={(e) => set((t) => { t.price = e.target.value; })} /><span className="mono">{T.price}</span></span></div>
-      <div className="tf"><span className="tf-l">배경</span><span className="tf-c">
+      <div className="tf"><span className="tf-l">{sz === 'line' ? 'LINE 배경 · 1040×937' : '공통 배경'}</span><span className="tf-c">
         {bgSrc ? <img className="bg-th" src={encodeURI(bgSrc)} alt="지금 배경" /> : <span className="bg-th" style={{ background: T.bg.fill }} role="img" aria-label="기본 그라데이션 배경" />}
-        <button type="button" className="btn sm" data-pick="bgFile" onClick={() => pick('bgFile')}>이미지 바꾸기</button>
+        <button type="button" className="btn sm" data-pick="bgFile" onClick={() => pick('bgFile')}>{sz === 'line' && !T.bg.line.src ? '전용 이미지 등록' : '이미지 바꾸기'}</button>
         <input type="file" accept="image/png,image/jpeg,image/webp" data-th="bgFile" hidden onChange={(e) => { void uploadImage(e.target.files?.[0], 'background'); e.target.value = ''; }} />
-        {bgSrc !== defBg && <button type="button" className="btn sm ghost" data-th="bgReset" onClick={() => set((t) => { t.bg.src = defBg; })}>기본으로</button>}
+        {sz === 'line' && T.bg.line.src && <button type="button" className="btn sm ghost" data-th="lineBgReset" onClick={() => set((t) => { delete t.bg.line.src; })}>공통 배경 사용</button>}
+        {sz === 'ig' && bgSrc !== defBg && <button type="button" className="btn sm ghost" data-th="bgReset" onClick={() => set((t) => { t.bg.src = defBg; })}>기본으로</button>}
       </span></div>
       {(['top', 'bottom'] as const).map((side) => {
         const upper = side === 'top';
@@ -454,7 +501,7 @@ export function ThemePane() {
           </span>
         </div>;
       })}
-      {bgSrc && <div className="tf col"><label className="tf-l" htmlFor="thBgY">배경 세로 위치 · {SIZES[sz].label}</label><span className="tf-c"><input type="range" id="thBgY" min={-420} max={0} data-th="bgY" value={T.bg[sz].y} onChange={(e) => set((t) => { t.bg[sz].y = Number(e.target.value); })} /><output className="num" htmlFor="thBgY">{T.bg[sz].y}px</output></span></div>}
+      {bgSrc && !(sz === 'line' && T.bg.line.src) && <div className="tf col"><label className="tf-l" htmlFor="thBgY">배경 세로 위치 · {SIZES[sz].label}</label><span className="tf-c"><input type="range" id="thBgY" min={-420} max={0} data-th="bgY" value={T.bg[sz].y} onChange={(e) => set((t) => { t.bg[sz].y = Number(e.target.value); })} /><output className="num" htmlFor="thBgY">{T.bg[sz].y}px</output></span></div>}
       {tpl !== 'c' && <fieldset className="tf"><legend className="tf-l">카드 사이 간격 · {SIZES[sz].label}</legend><span className="tf-c">
         {(['gap', 'gapMax'] as const).map((key) => {
           const label = key === 'gap' ? '기본값' : '최댓값';
@@ -505,7 +552,7 @@ export function ThemePane() {
 
       {/* 추가: 글자 크기 (지금 크기 IG/LINE에만 적용) · 글꼴 (IG·LINE 공통) */}
       <p className="pane-hint" id="tsHint"><b>글자 크기 · 글꼴</b> · {SIZES[sz].label} · {TEXT_MIN}–{TEXT_MAX}px. 숫자를 넣거나 글꼴을 고르면 미리보기와 페이지 나눔이 바로 바뀝니다. 글꼴은 IG · LINE이 같습니다.</p>
-      {TEXT_FIELDS.filter((f) => f.main || S.tsMore).map((f) => {
+      {TEXT_FIELDS.map((f) => {
         const fk = fonts[f.key], changed = !!tplFonts && tplFonts[f.key] !== fk;
         const note = [hint(f.key), fontNote(f.key), changed ? '템플릿과 다름' : ''].filter(Boolean).join(' · ');
         return (
@@ -521,7 +568,6 @@ export function ThemePane() {
       })}
       <div className="tf"><span className="tf-l">맞춤</span><span className="tf-c">
         <label className="mini"><input type="checkbox" data-th="noShrink" checked={!ts.autoShrink} onChange={(e) => setAutoShrink(!e.target.checked)} />자동으로 줄이지 않기</label>
-        <button type="button" className="btn sm ghost" aria-expanded={S.tsMore} onClick={() => setTsMore(!S.tsMore)}>{S.tsMore ? '접기' : '더 보기'}</button>
         <button type="button" className="btn sm ghost" onClick={resetTextSizes}>기본값으로</button>
       </span></div>
 

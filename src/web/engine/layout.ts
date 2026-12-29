@@ -100,8 +100,11 @@ export function layoutSheet(sheet: PriceSheet, theme: Theme, ts: TextSizes, fram
   const key: LayoutKey = `${frame}:${size}`;
   const pulls = new Set([...(layout.pulls?.[key] || []), ...(opts.extraPull ? [opts.extraPull] : [])]);
   const padY = t.itemPadding ?? (frame === 'c' ? 10 : 14);
-  // 1) 항목 자연 높이 재기. 전체 폭 섹션(C)은 반쪽 폭으로 잰다
-  const widthOf = (c: { span?: string }) => (frame === 'c' && c.span === 'full' ? (fullW - 1) / 2 : colW);
+  // 1) 항목 자연 높이 재기. 전체 폭 섹션(C)은 선택한 단 너비로 잰다
+  const widthOf = (c: { span?: string }) => {
+    if (frame !== 'c' || !c.span || c.span === 'column') return colW;
+    return c.span === 'full-single' ? fullW : (fullW - 1) / 2;
+  };
   root.innerHTML = `<div class="pc pc-${frame} pc-${size}" style="${canvasVars(theme, ts, frame, size)};height:auto">`
     + cats.map((c) => `<div style="width:${widthOf(c).toFixed(2)}px" class="m-col"><section class="pc-card${frame === 'b' ? ' pc-card-b' : ''}">${c.items.map((it) => `<div class="pc-item" data-m="${esc(it.id)}" style="min-height:${t.itemMin}px;padding-top:${padY}px;padding-bottom:${padY}px">${itemInner(theme, frame, it)}</div>`).join('')}</section></div>`).join('')
     + `<footer class="pc-notes" style="position:static;padding-top:20px" data-notes>${sheet.footnotes.map((n) => `<p>※ ${esc(n)}</p>`).join('')}</footer></div>`;
@@ -118,7 +121,7 @@ export function layoutSheet(sheet: PriceSheet, theme: Theme, ts: TextSizes, fram
   const baseH = t.h - top - (theme.contentBottom?.[size] ?? t.bottom);
   const blocks: Block[] = cats.map((c) => {
     const items = c.items.map((it) => ({ id: it.id, h: hs.get(it.id)! }));
-    return { id: c.id, title: c.title, breakBefore: !!c.pageBreakBefore, pull: pulls.has(c.id), full: frame === 'c' && c.span === 'full', header: t.header, items, h: t.header + items.reduce((a, b) => a + b.h, 0) };
+    return { id: c.id, title: c.title, breakBefore: !!c.pageBreakBefore, pull: pulls.has(c.id), singleColumn: frame === 'c' && c.span === 'full-single', full: frame === 'c' && (c.span === 'full' || c.span === 'full-single'), header: t.header, items, h: t.header + items.reduce((a, b) => a + b.h, 0) };
   });
   // 주석은 페이지마다 고른 목록(layout.notes)이 있으면 그것을, 없으면 테마의 주석 위치를 따른다
   let notePages = layout.notes?.[key];
@@ -151,8 +154,9 @@ export function layoutSheet(sheet: PriceSheet, theme: Theme, ts: TextSizes, fram
       const usedOf = (col: LaidBlock[]) => col.reduce((a, b) => a + t.header + b.items.reduce((c, x) => c + x._h, 0), 0) + t.gap * Math.max(0, col.length - 1);
       const tallest = Math.max(usedOf(left), usedOf(right));
       const full = pg.full.map((b) => {
-        const k = splitFull(b.items);
         const lb = laid(b, 0);
+        if (b.singleColumn) return lb;
+        const k = splitFull(b.items);
         // 좌우 높이를 맞춘다: 짧은 쪽 줄을 늘려 채운다
         const hOf = (xs: LaidItem[]) => xs.reduce((a, x) => a + x._h, 0);
         const L = lb.items.slice(0, k), Rr = lb.items.slice(k);
